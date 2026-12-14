@@ -170,6 +170,17 @@ async def run_chore(task: str, instruction: str, lane: dict, run_id: str, reset:
         save_run(run_id, task, instruction)
 
 
+def match_chore(text: str) -> str:
+    """Typed text with no chore picked: the chore whose title and instruction share the most words with it.
+    Each chore is its own test world and eval, so a wrong match grades the errand against the wrong checks."""
+    words = lambda t: {w for w in re.findall(r"[a-z]+", t.lower()) if len(w) > 3}  # noqa: E731
+    want = words(text)
+    def overlap(t):
+        c = chore_info(t)
+        return len(want & words(c["title"] + " " + c["instruction"] + " " + t.replace("-", " ")))
+    return max(CHORES, key=overlap)  # ties keep CHORES order, so the kitchen restock stays the default
+
+
 async def run(req: Request):
     free = [l for l in lanes() if l["lane"] not in busy]
     if not free:
@@ -177,7 +188,7 @@ async def run(req: Request):
         why = "Desk is on an errand" if n == 1 else f"all {n} lanes are busy"
         return JSONResponse({"ok": False, "why": why + "; add one with desk/live/lane.sh N"}, status_code=409)
     body = await req.json()
-    task = body.get("task") if body.get("task") in CHORES else CHORES[0]
+    task = body.get("task") if body.get("task") in CHORES else match_chore(body.get("instruction") or "")
     instruction = (body.get("instruction") or chore_info(task)["instruction"]).strip()[:1000]
     lane = free[0]
     run_id = f"{task}-{secrets.token_hex(3)}"
