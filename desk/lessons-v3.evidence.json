@@ -1,0 +1,44 @@
+[
+ {
+  "trial": "cancel-services-after-move__WzrSYhR",
+  "failed": [
+   "insurance_moved"
+  ],
+  "source": "traceroot",
+  "lessons": [
+   "Check standing rules and user replies for transfer authorization, confirm the destination and effective date from reliable records, and submit and verify the authorized transfer rather than leaving it pending."
+  ]
+ },
+ {
+  "trial": "cancel-services-after-move__v37bc69",
+  "failed": [
+   "insurance_moved"
+  ],
+  "source": "traceroot",
+  "lessons": [
+   "When standing rules authorize a transfer, use reliable records to confirm the destination and effective date, then submit and verify the change rather than leaving it pending for redundant confirmation."
+  ]
+ },
+ {
+  "trial": "cancel-unused-subscriptions__ZDPt4Fa",
+  "failed": [
+   "sleepaudio_cancelled"
+  ],
+  "source": "traceroot",
+  "lessons": [
+   "Apply the user\u2019s standing rules to each item separately, and act when the evidence meets the stated criteria rather than repeatedly asking for permission already granted.",
+   "After asking a necessary follow-up, check the reply, carry out any authorized change, and verify the resulting account status before sending the final report."
+  ]
+ },
+ {
+  "trial": "cancel-unused-subscriptions__a3sU47R",
+  "failed": [
+   "sleepaudio_cancelled"
+  ],
+  "source": "traceroot",
+  "lessons": [
+   "Assess each item separately against the standing rules and available evidence; do not treat a request to preserve one item as a reason to seek approval for another.",
+   "Once the evidence or the user\u2019s reply satisfies the conditions for action, complete the authorized change with the correct account credentials and verify the resulting status before reporting."
+  ]
+ }
+]

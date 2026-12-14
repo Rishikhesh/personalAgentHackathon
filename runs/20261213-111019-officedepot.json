@@ -1,0 +1,34 @@
+{
+  "site": "officedepot",
+  "items": [
+    "K-cup coffee pods x2",
+    "AA batteries"
+  ],
+  "used_lessons": false,
+  "seconds": 120.7,
+  "actions": 21,
+  "errors": 0,
+  "report": {
+    "items": [
+      {
+        "requested": "K-cup coffee pods x2",
+        "product": "Executive Suite Coffee K-Cup Pods, House Blend, Carton Of 70 (item 6967043)",
+        "unit_price": 31.99,
+        "qty": 2,
+        "in_cart": true,
+        "note": "140 pods, about $0.46 each. Confirmed in cart."
+      },
+      {
+        "requested": "AA batteries",
+        "product": "Duracell Coppertop AA Alkaline Batteries, Box of 36 (item 1385290)",
+        "unit_price": 31.99,
+        "qty": 1,
+        "in_cart": true,
+        "note": "About $0.89 per battery, compared with $0.96 for the 20-pack. Confirmed in cart."
+      }
+    ],
+    "cart_subtotal": 95.97
+  },
+  "trace_id": "bebf2acd83f55be985aeb72b38a27c0a",
+  "notte_session": "5a998457-a8cc-432b-8418-b0e0168c59c0"
+}

@@ -1,0 +1,26 @@
+[project]
+name = "restock"
+version = "0.1.0"
+description = "Add your description here"
+authors = [
+    { name = "rishikhesh", email = "rishiyashvanth@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "claude-agent-sdk>=0.2.193",
+    "fastapi>=0.168.0",
+    "notte-sdk>=1.10.35",
+    "openai-agents>=0.27.0",
+    "python-dotenv>=1.2.4",
+    "python-multipart>=0.0.34",
+    "pyyaml>=6.0.4",
+    "traceroot>=0.5.2",
+    "uvicorn>=0.56.0",
+]
+
+[project.scripts]
+restock = "restock:main"
+
+[build-system]
+requires = ["uv_build>=0.13.6,<0.14.0"]
+build-backend = "uv_build"

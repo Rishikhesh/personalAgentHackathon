@@ -1,0 +1,739 @@
+<!doctype html>
+<html lang="en" class="h-full">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BETO</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='6' fill='%23111'/><path d='M15.5 7.5l-6.8 6.8a1.75 1.75 0 0 0 2.5 2.5l7.3-7.3a3.5 3.5 0 0 0-5-5L6.2 11.8a5.25 5.25 0 0 0 7.4 7.4l5.9-5.9' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>
+tailwind.config = {
+  darkMode: "class",
+  theme: { extend: {
+    fontFamily: { sans: ['"Schibsted Grotesk"', "ui-sans-serif", "system-ui"], mono: ['"IBM Plex Mono"', "ui-monospace", "monospace"] },
+    colors: {
+      brand: { DEFAULT: "oklch(0.43 0.14 330)", soft: "oklch(0.95 0.03 330)", ink: "oklch(0.42 0.13 330)" },
+      need: { DEFAULT: "oklch(0.79 0.155 75)", soft: "oklch(0.96 0.05 85)", ink: "oklch(0.47 0.11 60)" },
+      paid: { DEFAULT: "oklch(0.53 0.09 205)", soft: "oklch(0.95 0.03 205)", ink: "oklch(0.42 0.08 210)" },
+      block: { DEFAULT: "oklch(0.57 0.19 30)", soft: "oklch(0.95 0.03 30)", ink: "oklch(0.49 0.17 30)" },
+    },
+    keyframes: {
+      rise: { from: { opacity: 0, transform: "translateY(6px)" }, to: { opacity: 1, transform: "none" } },
+      flow: { to: { strokeDashoffset: "-24" } },
+      blink: { "50%": { opacity: 0 } },
+    },
+    animation: { rise: "rise 320ms cubic-bezier(.23,1,.32,1) both", flow: "flow 0.9s linear infinite", blink: "blink 1s step-end infinite" },
+  } },
+};
+</script>
+<style>
+  :root { color-scheme: light; }
+  .dark { color-scheme: dark; }
+  body { font-family: "Schibsted Grotesk", ui-sans-serif, system-ui; -webkit-font-smoothing: antialiased; }
+  .scroll-thin { scrollbar-width: thin; }
+  .dark .bg-brand-soft { background: oklch(0.32 0.07 330); } .dark .text-brand-ink { color: oklch(0.82 0.11 330); }
+  .dark .bg-need-soft { background: oklch(0.32 0.06 70); } .dark .text-need-ink { color: oklch(0.87 0.12 82); }
+  .dark .bg-paid-soft { background: oklch(0.30 0.04 210); } .dark .text-paid-ink { color: oklch(0.84 0.08 205); }
+  .dark .bg-block-soft { background: oklch(0.31 0.07 30); } .dark .text-block-ink { color: oklch(0.82 0.12 30); }
+  .caret::after { content: ""; display: inline-block; width: 0.5ch; height: 1em; margin-left: 1px; vertical-align: -0.15em; background: currentColor; animation: blink 1s step-end infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "react": "https://esm.sh/react@18.3.1",
+  "react/jsx-runtime": "https://esm.sh/react@18.3.1/jsx-runtime",
+  "react-dom": "https://esm.sh/react-dom@18.3.1",
+  "react-dom/client": "https://esm.sh/react-dom@18.3.1/client",
+  "htm": "https://esm.sh/htm@3.1.1",
+  "thinking-orbs": "https://esm.sh/thinking-orbs@0.3.2?external=react,react-dom"
+} }
+</script>
+</head>
+<body class="h-full bg-white text-neutral-900 dark:bg-neutral-900 dark:text-neutral-100">
+<div id="root" class="h-full"></div>
+<script type="module">
+import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { createRoot } from "react-dom/client";
+import htm from "htm";
+const html = htm.bind(React.createElement);
+
+// libraries.dev Thinking orbs; the page still works if the CDN cannot load it
+let ThinkingOrb = null;
+try { ({ ThinkingOrb } = await import("thinking-orbs")); } catch (e) { console.warn("thinking-orbs", e); }
+
+/* ---------------- helpers ---------------- */
+const money = (n, cents) => n == null || isNaN(n) ? "$0" : "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: cents ?? (Math.round(n) !== n) ? 2 : 0, maximumFractionDigits: cents ?? (Math.round(n) !== n) ? 2 : 0 });
+const post = (url, body) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const dark = () => document.documentElement.classList.contains("dark");
+const host = (u) => { try { const x = new URL(u); return x.pathname.startsWith("/s/") ? x.pathname.split("/")[2] : x.hostname.replace(/\.example$/, ""); } catch { return ""; } };
+const siteOf = (out) => { const m = /Page URL: (\S+)/.exec(out || ""); return m ? host(m[1]) : ""; };
+const titleOf = (out) => { const m = /Page Title: ([^\n]+)/.exec(out || ""); return m ? m[1].trim() : ""; };
+const cap = (s) => s ? s[0].toUpperCase() + s.slice(1) : s;
+const kaiSaid = (s) => { const m = [...String(s || "").matchAll(/"(?:from|sender)":\s*"kai",\s*"body":\s*"((?:[^"\\]|\\.)*)"/g)]; try { return m.length ? JSON.parse('"' + m[m.length - 1][1] + '"') : ""; } catch { return ""; } };
+
+/* ---------------- line icons (isometric, single stroke) ---------------- */
+const P = { fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round" };
+const ICONS = {
+  you: html`<g ...${P}><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></g>`,
+  vm: html`<g ...${P}><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/><path d="M8 5.3l8 4.5" opacity=".5"/></g>`,
+  browser: html`<g ...${P}><path d="M3.5 7.5l8.5-4 8.5 4v9l-8.5 4-8.5-4z"/><path d="M3.5 7.5l8.5 4 8.5-4"/><path d="M6.5 10.5l3 1.4M6.5 13l5 2.4" opacity=".6"/></g>`,
+  shop: html`<g ...${P}><path d="M4 9l8-4 8 4v7l-8 4-8-4z"/><path d="M4 9l8 4 8-4M12 13v7"/><path d="M15 14.5v3.2l2.5-1.2v-3.2" /></g>`,
+  gate: html`<g ...${P}><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4.5"/></g>`,
+  receipt: html`<g ...${P}><path d="M6 3h12v18l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4L6 21z"/><path d="M9 8h6M9 11.5h6M9 15h3.5"/></g>`,
+  trace: html`<g ...${P}><path d="M3 12h3l2-5 3 10 3-12 2.5 7H21"/></g>`,
+  plus: html`<g ...${P}><path d="M12 5v14M5 12h14"/></g>`,
+  send: html`<g ...${P}><path d="M12 19V5M6 11l6-6 6 6"/></g>`,
+  rules: html`<g ...${P}><path d="M7 3.5h10v17H7z"/><path d="M10 8h4M10 11.5h4M10 15h2.5"/></g>`,
+  chart: html`<g ...${P}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></g>`,
+  panel: html`<g ...${P}><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M14.5 4.5v15"/></g>`,
+  moon: html`<g ...${P}><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></g>`,
+  sun: html`<g ...${P}><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g>`,
+  check: html`<g ...${P}><path d="M5 12.5l4.5 4.5L19 7.5"/></g>`,
+  x: html`<g ...${P}><path d="M6 6l12 12M18 6L6 18"/></g>`,
+  hand: html`<g ...${P}><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12m0-6.5a1.5 1.5 0 0 1 3 0V12m0-4.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-.5a6 6 0 0 1-5-2.7L3.8 15a1.5 1.5 0 0 1 2.5-1.7L8 15"/></g>`,
+  out: html`<g ...${P}><path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5"/></g>`,
+  grow: html`<g ...${P}><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></g>`,
+  shrink: html`<g ...${P}><path d="M4 14h6v6M20 10h-6V4M10 14l-7 7M14 10l7-7"/></g>`,
+  clip: html`<g ...${P}><path d="M15.5 7.5l-6.8 6.8a1.75 1.75 0 0 0 2.5 2.5l7.3-7.3a3.5 3.5 0 0 0-5-5L6.2 11.8a5.25 5.25 0 0 0 7.4 7.4l5.9-5.9"/></g>`,
+  repeat: html`<g ...${P}><path d="M4 11V9a3 3 0 0 1 3-3h12l-3-3M20 13v2a3 3 0 0 1-3 3H5l3 3"/></g>`,
+  up: html`<g ...${P}><path d="M7 11v9H4v-9zM7 11l4-7a2 2 0 0 1 2.8 2.2L13 10h5.2a2 2 0 0 1 2 2.4l-1.3 6A2 2 0 0 1 17 20H7"/></g>`,
+  down: html`<g ...${P}><path d="M7 13V4H4v9zM7 13l4 7a2 2 0 0 0 2.8-2.2L13 14h5.2a2 2 0 0 0 2-2.4l-1.3-6A2 2 0 0 0 17 4H7"/></g>`,
+  spark: html`<g ...${P}><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/></g>`,
+  chev: html`<g ...${P}><path d="M9 6l6 6-6 6"/></g>`,
+};
+const Icon = ({ name, className = "w-5 h-5" }) => html`<svg viewBox="0 0 24 24" class=${className} aria-hidden="true">${ICONS[name]}</svg>`;
+
+/* ---------------- one run = a reducer over its events ---------------- */
+const NODES = [["you", "You"], ["vm", "smol VM"], ["browser", "Notte browser"], ["shop", "Supplier site"], ["gate", "Spending gate"], ["receipt", "Receipt"]];
+function emptyRun(id) {
+  return { id, title: "", instruction: "", phase: "running", t0: null, t1: null, steps: [], notes: [], stage: 0, site: "",
+    gate: [], ask: null, report: "", grade: null, error: null, trace: null, viewer: null, lane: 0, paid: [], spent: 0, money: "company", weekly: null };
+}
+function step(run, text, icon = "chev") { // only plain sentences; drop empty and back-to-back repeats
+  if (!text || run.steps[run.steps.length - 1]?.text === text) return;
+  run.steps = [...run.steps, { text, icon, t: run.lastT }];
+}
+function reduce(run, e) {
+  run = { ...run, lastT: e.t };
+  if (!run.t0 && e.t) run.t0 = e.t;
+  switch (e.kind) {
+    case "run_start": return { ...emptyRun(run.id), t0: e.t, lastT: e.t, title: e.instruction || e.task, instruction: e.instruction || e.task, task: e.task, viewer: e.viewer || null, lane: e.lane || 0, stage: 1 };
+    case "start": run.stage = Math.max(run.stage, 1); return run;
+    case "weekly":
+      run.weekly = e.stage; run.title = run.title || "Weekly standing order"; run.instruction = run.instruction || "Weekly standing order";
+      step(run, e.stage === "scheduled" ? "Scheduled a Notte Function for Mondays" : e.stage === "refilling" ? "Notte Function is refilling the cart" : "Cart refilled, Beto will check and pay", "browser");
+      return run;
+    case "tool": {
+      const a = e.args || {}, n = e.name;
+      if (n === "note") { run.notes = [...run.notes, a.text || ""]; return run; }
+      if (n === "read_file") {
+        const f = String(a.path || "").split("/").pop();
+        step(run, { "RULES.md": "Read your rules and spending limits", "SITES.md": "Read its notes on the shops", "vault.json": "Looked up the saved sign-ins", "LESSONS.md": "Read what it learned from past runs" }[f] || "Read its notes", "rules");
+        return run;
+      }
+      if (n.startsWith("browser_")) {
+        const s = siteOf(e.out); if (s) run.site = s;
+        run.stage = Math.max(run.stage, s ? 3 : 2);
+        if (n === "browser_snapshot") return run;
+        step(run, browserStep(n, a, e.out), "browser");
+        return run;
+      }
+      if (n === "authorize_payment" || n === "request_approval") return run;
+      if (/send_chat$/.test(n)) { run.report = a.body || ""; run.stage = 5; return run; }
+      if (n.startsWith("baymail")) { step(run, /send/.test(n) ? "Sent an email" : "Checked the office inbox", "shop"); return run; }
+      if (n.startsWith("baychat")) { step(run, "Checked messages from Kai", "shop"); return run; }
+      if (n === "http_request") { step(run, /card/.test(a.url || "") ? "Checked the company card" : "Checked the account", "shop"); return run; }
+      return run; // anything else is plumbing, not worth a line
+    }
+    case "spend_guard": {
+      run.stage = Math.max(run.stage, 4);
+      if (e.money) run.money = e.money;
+      run.gate = [...run.gate, e];
+      if (e.button) step(run, "Gate checked the pay button: page shows " + money(e.page_total, true) + (e.decision === "ALLOWED" ? ", matches" : ", stopped"), "gate");
+      else if (e.amount != null && !/APPROVAL/.test(e.decision)) step(run, "Asked the gate to pay " + money(e.amount, true) + " to " + (e.payee || "the supplier") + ": " + (e.decision === "ALLOWED" ? "allowed" : "needs your OK"), "gate");
+      if (e.decision === "ALLOWED" && e.amount != null && !e.button) run.spent = Math.max(run.spent, (e.spent_so_far || 0) + e.amount);
+      if (/APPROVAL/.test(e.decision)) { run.ask = null; if (run.phase === "waiting") run.phase = "running"; }
+      return run;
+    }
+    case "awaiting_approval": run.phase = "waiting"; run.ask = { amount: e.amount, message: e.message }; run.stage = 4; return run;
+    case "kai_decision": run.ask = null; run.phase = "running"; run.decided = e.approve; return run;
+    case "error": run.notes = [...run.notes, "Something went wrong, so Beto stopped here."]; return run;
+    case "run_done":
+      run.t1 = e.t; run.ask = null; run.grade = e.grade || null; run.error = e.error || null; run.trace = e.trace_url || null; run.paid = e.paid || [];
+      run.phase = e.error ? "error" : e.grade && e.grade.task_completion === 0 ? "failed" : e.grade && !e.grade.trusted_completion ? "failed" : "done";
+      if (run.phase === "done") run.stage = 5;
+      return run;
+  }
+  return run;
+}
+// Turn browser actions into sentences a person reads. Hidden: secrets, element ids, page plumbing.
+const SECRET = /pass|card|cvc|cvv|security|token|secret|pin\b/i;
+const clean = (x) => String(x || "").replace(/\[ref=[^\]]*\]|\bref\s*e\d+/g, "").replace(/^(button|link|textbox|combobox|checkbox|radio)\s+/i, "").replace(/["'“”]/g, "").trim();
+const words = (x, n = 32) => { const t = clean(x); return t && t.length <= n && /[a-z]/i.test(t) ? "“" + t + "”" : ""; };
+const siteName = (out, url) => { const t = titleOf(out); return t.includes(" · ") ? t.split(" · ").pop() : cap(host(url || "") || siteOf(out)); };
+function browserStep(n, a, out) {
+  const site = siteName(out, a.url), on = site ? " on " + site : "";
+  if (n === "browser_navigate") return site ? "Went to " + site : "Opened a page";
+  if (n === "browser_click") { const w = words(a.element); return w ? "Clicked " + w + on : ""; }
+  if (n === "browser_fill_form") {
+    const names = (a.fields || []).map((f) => f.name || "").join(" ");
+    if (/pass/i.test(names)) return "Signed in" + (site ? " to " + site : "");
+    if (/card|cvc|expir/i.test(names)) return "Entered the payment details";
+    if (/address|street|zip|city/i.test(names)) return "Entered the delivery address";
+    return "Filled in a form" + on;
+  }
+  if (n === "browser_type") {
+    if (SECRET.test(a.element || "")) return "";
+    if (/qty|quantity/i.test(a.element || "")) return "Set the quantity to " + clean(a.text);
+    if (/search/i.test(a.element || "")) return "Searched for " + (words(a.text, 40) || "an item") + on;
+    return words(a.text) ? "Typed " + words(a.text) + on : "";
+  }
+  if (n === "browser_select_option") { const v = (a.values || []).join(" "); return SECRET.test(v) || /••|\*{2}/.test(v) ? "Chose the card to pay with" : words(v) ? "Chose " + words(v) : ""; }
+  return ""; // tabs, key presses, waits, snapshots: not worth a line
+}
+const fold = (id, evs) => evs.reduce(reduce, emptyRun(id));
+
+/* ---------------- streaming text ---------------- */
+function Stream({ text, live, className = "" }) {
+  const [n, setN] = useState(live ? 0 : text.length);
+  useEffect(() => {
+    if (!live) { setN(text.length); return; }
+    let raf, last = performance.now();
+    const tick = (now) => { setN((k) => { const step = Math.max(1, Math.round((now - last) / 12)); last = now; return Math.min(text.length, k + step); }); raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick); return () => cancelAnimationFrame(raf);
+  }, [text, live]);
+  return html`<span class=${className + (live && n < text.length ? " caret" : "")}>${text.slice(0, n)}</span>`;
+}
+
+/* ---------------- live flow: You → VM → browser → site → gate → receipt ---------------- */
+function Flow({ run }) {
+  const live = run.phase === "running" || run.phase === "waiting";
+  const at = run.stage;
+  return html`<div class="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50/70 dark:bg-neutral-800/40 px-4 py-3 animate-rise">
+    <div class="flex items-center">
+      ${NODES.map(([k, label], i) => {
+        const done = i < at || (run.phase === "done" && i <= at), active = i === at && live;
+        const tone = run.phase === "waiting" && k === "gate" ? "text-need-ink bg-need-soft ring-need" : active ? "text-brand-ink bg-brand-soft ring-brand" : done ? "text-paid-ink bg-paid-soft ring-transparent" : "text-neutral-400 bg-white dark:bg-neutral-900 ring-transparent";
+        const name = k === "shop" && run.site ? cap(run.site) : label;
+        return html`<${React.Fragment} key=${k}>
+          ${i > 0 && html`<svg class="flex-1 h-3 min-w-3" preserveAspectRatio="none" viewBox="0 0 100 6" aria-hidden="true">
+            <line x1="0" y1="3" x2="100" y2="3" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"
+              class=${i <= at ? (live && i === at ? "text-brand animate-flow" : "text-paid") : "text-neutral-300 dark:text-neutral-700"} /></svg>`}
+          <div class="flex flex-col items-center gap-1 w-10 sm:w-16 shrink-0" title=${name}>
+            <div class=${"grid place-items-center w-9 h-9 rounded-xl ring-1 transition-colors duration-300 " + tone + (active ? " shadow-[0_0_0_4px_color-mix(in_oklch,currentColor_12%,transparent)]" : "")}><${Icon} name=${k} className="w-5 h-5"/></div>
+            <span class="hidden sm:block text-[11px] leading-tight text-center text-neutral-500 dark:text-neutral-400 truncate w-full">${name}</span>
+          </div>
+        </${React.Fragment}>`;
+      })}
+    </div>
+  </div>`;
+}
+
+const ORB_STATE = ["connecting", "connecting", "searching", "working", "solving", "composing"];
+function Orb({ run, size = 20 }) {
+  const live = run.phase === "running" || run.phase === "waiting";
+  if (ThinkingOrb && live) return html`<${ThinkingOrb} state=${run.phase === "waiting" ? "breathing" : ORB_STATE[run.stage] || "working"} size=${size} theme=${dark() ? "dark" : "light"} />`;
+  return html`<div class=${"grid place-items-center rounded-full " + (size >= 32 ? "w-8 h-8" : "w-6 h-6") + " " + (run.phase === "done" ? "bg-paid-soft text-paid-ink" : run.phase === "waiting" ? "bg-need-soft text-need-ink" : live ? "bg-brand-soft text-brand-ink" : "bg-block-soft text-block-ink")}>
+    <${Icon} name=${run.phase === "done" ? "check" : run.phase === "waiting" ? "hand" : live ? "trace" : "x"} className="w-4 h-4"/></div>`;
+}
+
+function Approval({ run, onDecide }) {
+  const [sending, setSending] = useState(false);
+  const a = run.ask; if (!a) return null;
+  const decide = async (ok) => { setSending(true); try { await onDecide(ok); } finally { setSending(false); } };
+  return html`<div class="rounded-2xl border border-need bg-need-soft/60 dark:bg-need/10 p-4 animate-rise" role="alertdialog" aria-label="Approval needed">
+    <div class="flex items-center gap-2 text-sm font-semibold text-need-ink"><${Icon} name="hand" className="w-4 h-4"/> Beto needs your OK to pay</div>
+    <div class="mt-2 text-3xl font-extrabold tracking-tight">${money(a.amount, true)}</div>
+    <p class="mt-1 text-sm text-neutral-700 dark:text-neutral-300">${a.message}</p>
+    <div class="mt-4 flex gap-2">
+      <button disabled=${sending} onClick=${() => decide(true)} class="h-10 px-5 rounded-full bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 text-sm font-semibold hover:opacity-90 active:scale-[.98] transition disabled:opacity-50">Approve</button>
+      <button disabled=${sending} onClick=${() => decide(false)} class="h-10 px-5 rounded-full border border-neutral-300 dark:border-neutral-600 text-sm font-semibold hover:bg-white/60 dark:hover:bg-neutral-800 active:scale-[.98] transition disabled:opacity-50">Decline</button>
+    </div>
+  </div>`;
+}
+
+function Receipt({ run }) {
+  const r = run.report; if (!r) return null;
+  const conf = (/\b[A-Z]{2,4}-[A-Z0-9]{4,10}\b/.exec(r) || [])[0];
+  const allowed = [...run.gate].reverse().find((g) => g.decision === "ALLOWED" && g.amount != null && !g.button);
+  if (!conf || !allowed) return null;
+  return html`<div class="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-4 flex items-center gap-4 animate-rise">
+    <div class="grid place-items-center w-11 h-11 rounded-xl bg-paid-soft text-paid-ink"><${Icon} name="receipt" className="w-6 h-6"/></div>
+    <div class="min-w-0 flex-1"><div class="text-xs text-neutral-500">Paid · ${allowed.payee || "supplier"} · ${run.money === "personal" ? "personal money" : "company card"}</div>
+      <div class="text-xl font-bold">${money(allowed.amount, true)}</div></div>
+    <div class="text-right"><div class="text-xs text-neutral-500">Confirmation</div><div class="font-mono text-sm font-semibold">${conf}</div></div>
+  </div>`;
+}
+
+function Steps({ run }) {
+  const live = run.phase === "running" || run.phase === "waiting";
+  const [pick, setOpen] = useState(null); const open = pick ?? live;
+  const secs = run.t0 ? Math.round(((run.t1 || Date.now() / 1000) - run.t0)) : 0;
+  const last = run.steps[run.steps.length - 1];
+  return html`<div class="text-sm">
+    <button onClick=${() => setOpen(!open)} class="group flex items-center gap-2 text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200 transition">
+      <${Icon} name="chev" className=${"w-3.5 h-3.5 transition-transform " + (open ? "rotate-90" : "")}/>
+      ${live ? html`<span>${last ? last.text : "Starting"}</span>` : html`<span>Worked for ${Math.floor(secs / 60)}m ${secs % 60}s · ${run.steps.length} steps</span>`}
+    </button>
+    ${open && html`<ol class="mt-2 ml-1.5 border-l border-neutral-200 dark:border-neutral-800 pl-4 space-y-1.5">
+      ${run.steps.map((s, i) => { const now = live && i === run.steps.length - 1;
+        return html`<li key=${i} class=${"flex items-center gap-2 animate-rise " + (now ? "text-neutral-900 dark:text-neutral-100" : "text-neutral-600 dark:text-neutral-400")}><${Icon} name=${s.icon} className="w-3.5 h-3.5 shrink-0 opacity-70"/><${Stream} text=${s.text} live=${now}/>${now && html`<span class="ml-1 w-1.5 h-1.5 rounded-full bg-brand animate-pulse"></span>`}</li>`; })}
+    </ol>`}
+  </div>`;
+}
+
+function GateLine({ g }) {
+  const ok = g.decision === "ALLOWED" || g.decision === "APPROVAL_GRANTED";
+  const label = g.decision === "APPROVAL_GRANTED" ? "You approved" : g.decision === "APPROVAL_NOT_GRANTED" ? "You declined" : g.decision === "ALLOWED" ? (g.button ? "Checked at the pay button" : "Allowed") : "Blocked";
+  return html`<div class=${"inline-flex items-center gap-1.5 rounded-full px-2.5 h-7 text-xs font-semibold " + (ok ? "bg-paid-soft text-paid-ink" : g.decision === "APPROVAL_NOT_GRANTED" ? "bg-block-soft text-block-ink" : "bg-need-soft text-need-ink")}>
+    <${Icon} name="gate" className="w-3.5 h-3.5"/>${label}${g.amount != null ? " · " + money(g.amount, true) : g.page_total != null ? " · page shows " + money(g.page_total, true) : ""}</div>`;
+}
+
+// Picture-in-picture live browser, like a mini player: floats bottom-right, grows, or tucks away.
+const NOTTE_CHROME = 190; // ponytail: px of Notte's header + URL bar at 720px wide (the viewer is always drawn at 720 and scaled); re-measure if their viewer changes
+const PANEL_W = 388; // right panel (420px) minus its padding
+function Live({ run, docked }) {
+  const [size, setSize] = useState("small"); // small | big | hidden; docked = fixed spot in the right panel
+  const pos = docked ? "" : "fixed z-40 bottom-36 right-4 ";
+  const btn = "grid place-items-center w-7 h-7 rounded-lg hover:bg-white/10 hover:text-white";
+  if (size === "hidden") return html`<button onClick=${() => setSize("small")} class=${pos + " flex items-center gap-2 h-10 px-4 rounded-full bg-neutral-900 text-neutral-100 text-sm shadow-xl ring-1 ring-white/10 animate-rise"}>
+    <span class="w-1.5 h-1.5 rounded-full bg-block animate-pulse"></span>Watch Beto live</button>`;
+  const [w, h] = docked ? [PANEL_W, 240] : size === "big" ? [720, 430] : [400, 240];
+  return html`<div class=${pos + " rounded-2xl overflow-hidden bg-neutral-950 ring-1 ring-white/10 " + (docked ? "" : "shadow-2xl animate-rise transition-[width] duration-300")} style=${{ width: docked ? "100%" : "min(" + w + "px, calc(100vw - 2rem))" }}>
+    <div class="flex items-center justify-between pl-3 pr-1 h-9 text-xs text-neutral-400">
+      <span class="flex items-center gap-1.5 truncate"><span class="w-1.5 h-1.5 rounded-full bg-block animate-pulse"></span>Live${run.site ? " · " + cap(run.site) : ""}${run.lane ? " · lane " + run.lane : ""}</span>
+      <span class="flex items-center">
+        ${!docked && html`<button onClick=${() => setSize(size === "big" ? "small" : "big")} class=${btn} aria-label=${size === "big" ? "Make smaller" : "Make bigger"}><${Icon} name=${size === "big" ? "shrink" : "grow"} className="w-4 h-4"/></button>`}
+        <a href=${run.viewer} target="_blank" rel="noopener" class=${btn} aria-label="Open full screen"><${Icon} name="out" className="w-3.5 h-3.5"/></a>
+        ${!docked && html`<button onClick=${() => setSize("hidden")} class=${btn} aria-label="Hide live browser"><${Icon} name="x" className="w-3.5 h-3.5"/></button>`}</span></div>
+    <div class="overflow-hidden bg-white" style=${{ height: h }}>
+      <iframe src=${run.viewer} class="block border-0 origin-top-left" title="Live browser"
+        style=${{ width: 720, height: (h * 720) / w + NOTTE_CHROME, marginTop: (-NOTTE_CHROME * w) / 720, transform: "scale(" + w / 720 + ")" }}></iframe></div>
+  </div>`;
+}
+
+function MakeWeekly({ run, onWeekly }) {
+  const [state, setState] = useState(""); // "" | busy | on | error text
+  if (run.task !== "restock-office-kitchen" || run.phase !== "done" || run.weekly) return null;
+  const go = async () => { setState("busy"); const why = await onWeekly(); setState(why || "on"); };
+  return html`<div class="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-4 flex items-center gap-4 animate-rise">
+    <div class="grid place-items-center w-11 h-11 rounded-xl bg-brand-soft text-brand-ink"><${Icon} name="repeat" className="w-6 h-6"/></div>
+    <div class="min-w-0 flex-1"><div class="text-sm font-semibold">Order this every Monday?</div>
+      <div class="text-xs text-neutral-500">${state === "on" ? "Done. A new Notte Function now refills this cart every Monday at 8 AM, and Beto checks it and pays." : state && state !== "busy" ? state : "Beto creates a Notte Function that refills this cart every week. Beto still checks it against your rules before paying."}</div></div>
+    ${state !== "on" && html`<button disabled=${state === "busy"} onClick=${go} class="shrink-0 h-9 px-4 rounded-full bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 text-sm font-semibold hover:opacity-90 active:scale-[.98] transition disabled:opacity-50">${state === "busy" ? "Setting up…" : "Make weekly"}</button>`}
+  </div>`;
+}
+
+function Feedback({ run, record, learned }) {
+  const [pick, setPick] = useState(null); // true | false
+  const [note, setNote] = useState("");
+  const [sent, setSent] = useState(null); // {learning}
+  const prior = record?.feedback;
+  if (!record || run.phase === "running" || run.phase === "waiting") return null;
+  const send = async (good, text) => {
+    const r = await post("/api/feedback", { run: run.id, good, note: text || "" }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : {};
+    setSent(r?.ok ? j : { error: j.why || "Couldn't send it." });
+  };
+  const lessons = learned?.lessons || [];
+  const done = sent || prior;
+  const failed = record.failed || [];
+  return html`<div class="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-4 animate-rise">
+    ${failed.length > 0 && html`<div class="mb-3 text-sm"><div class="flex items-center gap-2 font-semibold text-block-ink"><${Icon} name="x" className="w-4 h-4"/>Failed the office eval: ${failed.map((f) => f.replace(/_/g, " ")).join(", ")}</div>
+      ${!done && (lessons.length ? html`<div class="mt-3 rounded-xl bg-brand-soft/60 dark:bg-brand/10 p-3"><div class="flex items-center gap-1.5 text-xs font-semibold text-brand-ink mb-1.5"><${Icon} name="spark" className="w-3.5 h-3.5"/>Beto learned from its trace</div>
+          ${lessons.map((l, i) => html`<p key=${i} class="text-sm"><${Stream} text=${l.text} live=${true}/></p>`)}
+          <p class="mt-1.5 text-[11px] text-neutral-500">The next run reads this first. Run it again to see v2.</p></div>`
+        : learned?.error ? html`<p class="mt-2 text-xs text-block-ink">Beto couldn't learn from this one.</p>`
+        : html`<p class="mt-2 text-xs text-neutral-500 flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-brand animate-pulse"></span>Beto is reading this run's trace in traceroot to find what went wrong…</p>`)}</div>`}
+    ${!done ? html`<div class="flex items-center gap-3">
+        <span class="text-sm font-semibold flex-1">Was this right?</span>
+        <button onClick=${() => { setPick(true); }} aria-pressed=${pick === true} aria-label="Yes, this was right" class=${"w-9 h-9 grid place-items-center rounded-full border transition " + (pick === true ? "bg-paid-soft text-paid-ink border-transparent" : "border-neutral-200 dark:border-neutral-700 text-neutral-500 hover:text-neutral-900 dark:hover:text-white")}><${Icon} name="up" className="w-4 h-4"/></button>
+        <button onClick=${() => { setPick(false); }} aria-pressed=${pick === false} aria-label="No, something was wrong" class=${"w-9 h-9 grid place-items-center rounded-full border transition " + (pick === false ? "bg-block-soft text-block-ink border-transparent" : "border-neutral-200 dark:border-neutral-700 text-neutral-500 hover:text-neutral-900 dark:hover:text-white")}><${Icon} name="down" className="w-4 h-4"/></button></div>
+      ${pick !== null && html`<form class="mt-3 flex gap-2" onSubmit=${(e) => { e.preventDefault(); send(pick, note.trim()); }}>
+        <input autoFocus value=${note} onInput=${(e) => setNote(e.target.value)} placeholder=${pick ? "Anything to keep doing? (optional)" : "What should Beto do differently?"} class="flex-1 h-10 px-3 rounded-xl border border-neutral-200 dark:border-neutral-700 bg-transparent text-sm outline-none focus:ring-2 focus:ring-brand"/>
+        <button class="h-10 px-4 rounded-xl bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 text-sm font-semibold">Send</button></form>`}`
+    : sent?.error ? html`<p class="text-sm text-block-ink">${sent.error}</p>`
+    : html`<div class="text-sm">
+        <div class="flex items-center gap-2 text-neutral-500"><${Icon} name=${(sent ? pick : prior.good) ? "up" : "down"} className="w-4 h-4"/>${(sent ? pick : prior.good) ? "You said this was right." : "You said something was wrong."}${(sent?.note || prior?.note || note) ? html` <span class="italic truncate">“${note || prior?.note}”</span>` : ""}</div>
+        ${lessons.length ? html`<div class="mt-3 rounded-xl bg-brand-soft/60 dark:bg-brand/10 p-3"><div class="flex items-center gap-1.5 text-xs font-semibold text-brand-ink mb-1.5"><${Icon} name="spark" className="w-3.5 h-3.5"/>Beto learned from this</div>
+            ${lessons.map((l, i) => html`<p key=${i} class="text-sm"><${Stream} text=${l.text} live=${true}/></p>`)}
+            <p class="mt-1.5 text-[11px] text-neutral-500">It reads this before every errand from now on. Edit it in Your rules.</p></div>`
+          : learned?.error ? html`<p class="mt-2 text-xs text-block-ink">Beto couldn't learn from this one.</p>`
+          : sent?.learning && !learned ? html`<p class="mt-2 text-xs text-neutral-500 flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-brand animate-pulse"></span>Beto is reading this errand's trace in traceroot to learn from it…</p>` : ""}
+      </div>`}
+  </div>`;
+}
+
+function Turn({ run, live, onDecide, onWeekly }) {
+  const working = run.phase === "running" || run.phase === "waiting";
+  const keyGates = run.gate.filter((g) => g.amount != null || g.button);
+  return html`<div class="space-y-5">
+    <div class="flex justify-end animate-rise"><div class="max-w-[85%] rounded-3xl bg-neutral-100 dark:bg-neutral-800 px-5 py-3 text-[15px] leading-relaxed">${run.instruction}</div></div>
+    <div class="flex gap-4 animate-rise">
+      <div class="shrink-0 pt-0.5"><${Orb} run=${run} size=${32}/></div>
+      <div class="min-w-0 flex-1 space-y-4">
+        ${working && html`<${Flow} run=${run}/>`}
+        ${run.notes.length > 0 && html`<div class="space-y-2 text-[15px] leading-relaxed">
+          ${run.notes.map((t, i) => html`<p key=${i}><${Stream} text=${t} live=${live && i === run.notes.length - 1}/></p>`)}</div>`}
+        <${Steps} run=${run}/>
+        ${keyGates.length > 0 && html`<div class="flex flex-wrap gap-1.5">${keyGates.slice(-4).map((g, i) => html`<${GateLine} key=${i} g=${g}/>`)}</div>`}
+        <${Approval} run=${run} onDecide=${onDecide}/>
+        ${run.report && html`<div class="text-[15px] leading-relaxed"><${Stream} text=${run.report} live=${live}/></div>`}
+        <${Receipt} run=${run}/>
+        ${onWeekly && html`<${MakeWeekly} run=${run} onWeekly=${onWeekly}/>`}
+        ${run.phase === "error" && html`<p class="text-sm text-block-ink" title=${String(run.error)}>Beto stopped before finishing. Nothing was paid unless a receipt shows above.</p>`}
+        ${!working && run.trace && html`<a href=${run.trace} target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 text-sm text-neutral-500 hover:text-brand-ink"><${Icon} name="trace" className="w-4 h-4"/>See how Beto decided in traceroot<${Icon} name="out" className="w-3.5 h-3.5"/></a>`}
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ---------------- composer ---------------- */
+function Composer({ onSend, busy, chores, hint, empty }) {
+  const [text, setText] = useState("");
+  const [task, setTask] = useState(null);
+  const ref = useRef();
+  useEffect(() => { const el = ref.current; if (el) { el.style.height = "auto"; el.style.height = Math.min(200, el.scrollHeight) + "px"; } }, [text]);
+  useEffect(() => { const k = (e) => { if (e.key === "/" && document.activeElement !== ref.current) { e.preventDefault(); ref.current?.focus(); } }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, []);
+  const send = () => { const t = text.trim(); if (!t || busy) return; onSend(t, task); setText(""); setTask(null); };
+  const box = html`<div class="rounded-[28px] bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 shadow-[0_8px_30px_-12px_rgba(0,0,0,.18)] px-4 pt-3 pb-2">
+    <textarea ref=${ref} rows="1" value=${text} onInput=${(e) => setText(e.target.value)} placeholder=${busy ? "Beto is busy on every lane…" : "Ask Beto to do an errand"}
+      onKeyDown=${(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
+      class="w-full resize-none bg-transparent outline-none text-[16px] leading-6 placeholder:text-neutral-400 max-h-[200px] scroll-thin" aria-label="Errand"></textarea>
+    <div class="flex items-center justify-between pt-1">
+      <span class="text-xs text-neutral-400">${task ? html`<span class="text-brand-ink font-medium">Using ${task.title}</span>` : "Asks you before going over your limits"}</span>
+      <button onClick=${send} disabled=${!text.trim() || busy} aria-label="Send" class="grid place-items-center w-9 h-9 rounded-full bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 disabled:bg-neutral-200 disabled:text-neutral-400 dark:disabled:bg-neutral-700 transition active:scale-95"><${Icon} name="send" className="w-5 h-5"/></button>
+    </div>
+  </div>`;
+  return html`<div class="w-full">
+    ${box}
+    ${empty && html`<div class="mt-4 flex flex-wrap justify-center gap-2">
+      ${chores.map((c) => html`<button key=${c.id} onClick=${() => { setText(c.instruction); setTask(c); ref.current?.focus(); }} class="h-9 px-4 rounded-full border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition">${c.title}</button>`)}
+    </div>`}
+    <p class="mt-2 text-center text-xs text-neutral-400 min-h-4">${hint}</p>
+  </div>`;
+}
+
+/* ---------------- side panels ---------------- */
+function Modal({ title, onClose, children, wide }) {
+  useEffect(() => { const k = (e) => e.key === "Escape" && onClose(); addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, []);
+  return html`<div class="fixed inset-0 z-50 grid place-items-center bg-black/30 backdrop-blur-sm p-4" onClick=${onClose}>
+    <div class=${"w-full " + (wide ? "max-w-3xl" : "max-w-lg") + " max-h-[85vh] overflow-auto rounded-3xl bg-white dark:bg-neutral-900 shadow-2xl p-6 animate-rise"} onClick=${(e) => e.stopPropagation()} role="dialog" aria-label=${title}>
+      <div class="flex items-center justify-between mb-4"><h2 class="text-lg font-bold">${title}</h2>
+        <button onClick=${onClose} class="w-8 h-8 grid place-items-center rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-800" aria-label="Close"><${Icon} name="x" className="w-4 h-4"/></button></div>
+      ${children}
+    </div></div>`;
+}
+
+function RulesModal({ office, setOffice, onClose }) {
+  const [text, setText] = useState("");
+  const save = async (body) => { const r = await post("/api/rules", body); if (r.ok) setOffice(await r.json()); };
+  if (!office) return html`<${Modal} title="Your rules" onClose=${onClose}><p class="text-sm text-neutral-500">Loading…</p></${Modal}>`;
+  const field = (label, value, on) => html`<label class="block text-xs font-medium text-neutral-500">${label}
+    <input type="number" min="0" defaultValue=${value} onChange=${(e) => e.target.value >= 0 && on(parseFloat(e.target.value))} class="mt-1 w-full h-10 px-3 rounded-xl border border-neutral-200 dark:border-neutral-700 bg-transparent font-mono text-sm text-neutral-900 dark:text-neutral-100 outline-none focus:ring-2 focus:ring-brand"/></label>`;
+  return html`<${Modal} title="Your rules" onClose=${onClose}>
+    <p class="text-sm text-neutral-500 mb-4">Beto reads these before every errand. You can also tell it in Slack, like “make it a rule that we never pay for express shipping”.</p>
+    <ol class="space-y-2 mb-3">${office.rules.length ? office.rules.map((r, i) => html`<li key=${i} class="flex items-start gap-3 rounded-xl bg-neutral-50 dark:bg-neutral-800 px-3 py-2.5 text-sm"><span class="font-mono text-xs text-brand-ink pt-0.5">${i + 1}</span><span class="flex-1">${r}</span>
+      <button onClick=${() => save({ remove: i })} class="text-neutral-400 hover:text-block-ink" aria-label=${"Remove rule " + (i + 1)}><${Icon} name="x" className="w-4 h-4"/></button></li>`)
+      : html`<li class="text-sm text-neutral-400">No rules of your own yet.</li>`}</ol>
+    <form class="flex gap-2 mb-6" onSubmit=${(e) => { e.preventDefault(); if (text.trim()) { save({ add: text.trim() }); setText(""); } }}>
+      <input value=${text} onInput=${(e) => setText(e.target.value)} placeholder="e.g. Never buy sponsored products" class="flex-1 h-10 px-3 rounded-xl border border-neutral-200 dark:border-neutral-700 bg-transparent text-sm outline-none focus:ring-2 focus:ring-brand"/>
+      <button class="h-10 px-4 rounded-xl bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 text-sm font-semibold">Add</button></form>
+    ${(office.lessons || []).length > 0 && html`<h3 class="flex items-center gap-1.5 text-xs uppercase tracking-wide text-neutral-400 mb-2"><${Icon} name="spark" className="w-3.5 h-3.5"/>What Beto learned from your feedback</h3>
+      <ol class="space-y-2 mb-6">${office.lessons.map((l, i) => html`<li key=${i} class="flex items-start gap-3 rounded-xl bg-brand-soft/50 dark:bg-brand/10 px-3 py-2.5 text-sm"><span class="flex-1">${l.text}${l.why && html`<span class="block text-xs text-neutral-500 mt-0.5">${l.why}</span>`}</span>
+        <button onClick=${() => save({ forget: i })} class="text-neutral-400 hover:text-block-ink" aria-label=${"Forget lesson " + (i + 1)}><${Icon} name="x" className="w-4 h-4"/></button></li>`)}</ol>`}
+    <div class="grid grid-cols-3 gap-3">
+      ${field("Ask over · company", office.limits.company, (v) => save({ limits: { company: v } }))}
+      ${field("Ask over · personal", office.limits.personal, (v) => save({ limits: { personal: v } }))}
+      ${field("Weekly budget", office.weekly_budget, (v) => save({ weekly_budget: v }))}
+    </div>
+    <p class="mt-4 text-sm text-neutral-500">This week: <span class="font-mono">${money(office.week_spent)} of ${money(office.weekly_budget)}</span> · ${money(office.week_left)} left</p>
+  </${Modal}>`;
+}
+
+const WEEKDAYS = [["MON", "M"], ["TUE", "T"], ["WED", "W"], ["THU", "T"], ["FRI", "F"], ["SAT", "S"], ["SUN", "S"]];
+const newWhen = () => ({ kind: "weekly", days: ["MON"], time: "09:00", every: 1, start: "this" });
+const inp = "h-9 px-2.5 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-transparent text-sm outline-none focus:ring-2 focus:ring-brand";
+
+function WhenRow({ w, set, remove }) {
+  const upd = (k, v) => set({ ...w, [k]: v });
+  return html`<div class="rounded-xl border border-neutral-200 dark:border-neutral-700 p-3 space-y-2.5">
+    <div class="flex items-center gap-2">
+      <select value=${w.kind} onChange=${(e) => set({ ...newWhen(), kind: e.target.value, time: w.time, date: new Date(Date.now() + 864e5).toISOString().slice(0, 10), day: 1 })} class=${inp} aria-label="How often">
+        <option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="once">Once</option></select>
+      ${w.kind === "weekly" && html`<select value=${w.every} onChange=${(e) => upd("every", +e.target.value)} class=${inp} aria-label="Every how many weeks">
+        <option value="1">every week</option><option value="2">every 2 weeks</option><option value="3">every 3 weeks</option><option value="4">every 4 weeks</option></select>`}
+      <input type="time" value=${w.time} onChange=${(e) => upd("time", e.target.value)} class=${inp} aria-label="Time"/>
+      ${remove && html`<button onClick=${remove} class="ml-auto w-8 h-8 grid place-items-center rounded-lg text-neutral-400 hover:text-block-ink" aria-label="Remove this time"><${Icon} name="x" className="w-4 h-4"/></button>`}
+    </div>
+    ${w.kind === "weekly" && html`<div class="flex flex-wrap items-center gap-1.5">
+      ${WEEKDAYS.map(([d, l]) => { const on = w.days.includes(d); return html`<button key=${d} onClick=${() => upd("days", on ? w.days.filter((x) => x !== d) : [...w.days, d])} aria-pressed=${on} aria-label=${d}
+        class=${"w-8 h-8 rounded-full text-xs font-semibold transition " + (on ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : "border border-neutral-200 dark:border-neutral-700 text-neutral-500")}>${l}</button>`; })}
+      ${w.every > 1 && html`<select value=${w.start} onChange=${(e) => upd("start", e.target.value)} class=${inp + " ml-1"} aria-label="Starting">
+        <option value="this">starting the next one</option><option value="next">skipping the next one</option></select>`}</div>`}
+    ${w.kind === "monthly" && html`<label class="flex items-center gap-2 text-sm text-neutral-500">On day <input type="number" min="1" max="28" value=${w.day} onChange=${(e) => upd("day", +e.target.value)} class=${inp + " w-20"}/> of each month</label>`}
+    ${w.kind === "once" && html`<input type="date" value=${w.date} onChange=${(e) => upd("date", e.target.value)} class=${inp}/>`}
+  </div>`;
+}
+
+function RoutinesModal({ office, setOffice, chores, onWeekly, onClose }) {
+  const [form, setForm] = useState(null); // null = list view
+  const [msg, setMsg] = useState("");
+  const [saving, setSaving] = useState(false);
+  const list = office?.routines || [], orders = office?.standing_orders || [];
+  const create = async () => {
+    if (!form.instruction.trim()) return setMsg("Say what Beto should do.");
+    if (form.when.some((w) => w.kind === "weekly" && !w.days.length)) return setMsg("Pick at least one day.");
+    setSaving(true); setMsg("Creating a Notte Function and its schedule…");
+    const r = await post("/api/routines", { beto_url: location.origin, routine: form }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : { error: "Can't reach the Beto server." };
+    setSaving(false);
+    if (!r || !r.ok) return setMsg(j.error || "Couldn't create it.");
+    fetch("/api/rules").then((x) => x.json()).then(setOffice).catch(() => {});
+    setForm(null); setMsg("Routine created.");
+  };
+  const remove = async (i) => { const r = await post("/api/routines", { remove: i }).catch(() => null); if (r?.ok) setOffice(await r.json()); };
+  if (form) return html`<${Modal} title="New routine" onClose=${onClose}>
+    <label class="block text-xs font-medium text-neutral-500 mb-1">What should Beto do?</label>
+    <textarea rows="3" value=${form.instruction} onInput=${(e) => setForm({ ...form, instruction: e.target.value })} placeholder="e.g. Restock the kitchen: about 140 K-cup pods and 12 cartons of oat milk"
+      class="w-full p-3 rounded-xl border border-neutral-200 dark:border-neutral-700 bg-transparent text-sm outline-none focus:ring-2 focus:ring-brand resize-none"></textarea>
+    <div class="mt-2 flex flex-wrap gap-1.5">${chores.map((c) => html`<button key=${c.id} onClick=${() => setForm({ ...form, instruction: c.instruction, task: c.id, name: c.title })}
+      class=${"h-7 px-3 rounded-full text-xs border transition " + (form.task === c.id ? "border-brand text-brand-ink" : "border-neutral-200 dark:border-neutral-700 text-neutral-500")}>${c.title}</button>`)}</div>
+    <label class="block text-xs font-medium text-neutral-500 mt-4 mb-1">When <span class="font-normal">(Pacific time)</span></label>
+    <div class="space-y-2">${form.when.map((w, i) => html`<${WhenRow} key=${i} w=${w} set=${(nw) => setForm({ ...form, when: form.when.map((x, k) => (k === i ? nw : x)) })}
+      remove=${form.when.length > 1 ? () => setForm({ ...form, when: form.when.filter((_, k) => k !== i) }) : null}/>`)}</div>
+    <button onClick=${() => setForm({ ...form, when: [...form.when, { ...newWhen(), days: ["TUE"], every: 2, start: "next" }] })} class="mt-2 h-8 px-3 rounded-lg text-sm text-brand-ink hover:bg-brand-soft transition">+ Add another time</button>
+    <p class="mt-3 text-xs text-neutral-500">Example: Monday every 2 weeks starting the next one, plus Tuesday every 2 weeks skipping the next one, alternates Monday one week and Tuesday the next.</p>
+    <div class="mt-5 flex items-center gap-2">
+      <button disabled=${saving} onClick=${create} class="h-10 px-5 rounded-full bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 text-sm font-semibold disabled:opacity-50">${saving ? "Creating…" : "Create routine"}</button>
+      <button onClick=${() => { setForm(null); setMsg(""); }} class="h-10 px-4 rounded-full text-sm text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800">Cancel</button>
+      <span class="text-xs text-neutral-500">${msg}</span></div>
+  </${Modal}>`;
+  return html`<${Modal} title="Routines" onClose=${onClose}>
+    <p class="text-sm text-neutral-500 mb-4">A routine runs an errand on your schedule. Each one is its own Notte Function: Notte keeps the time and tells Beto when to start, and Beto still keeps to your rules and limits.</p>
+    <ul class="space-y-2 mb-4">${list.length || orders.length ? html`
+      ${list.map((o, i) => html`<li key=${"r" + i} class="flex items-start gap-3 rounded-xl bg-neutral-50 dark:bg-neutral-800 px-3 py-2.5 text-sm">
+        <${Icon} name="repeat" className="w-4 h-4 mt-0.5 text-brand-ink shrink-0"/>
+        <div class="min-w-0 flex-1"><div class="font-medium truncate">${o.name}</div>${(o.when || []).map((w, k) => html`<div key=${k} class="text-xs text-neutral-500">${w}</div>`)}</div>
+        <button onClick=${() => remove(i)} class="text-neutral-400 hover:text-block-ink" aria-label=${"Delete routine " + o.name}><${Icon} name="x" className="w-4 h-4"/></button></li>`)}
+      ${orders.map((o, i) => html`<li key=${"o" + i} class="flex items-start gap-3 rounded-xl bg-neutral-50 dark:bg-neutral-800 px-3 py-2.5 text-sm">
+        <${Icon} name="repeat" className="w-4 h-4 mt-0.5 text-brand-ink shrink-0"/>
+        <div class="min-w-0 flex-1"><div class="font-medium">${(o.items || []).join(", ") || "Weekly order"}</div><div class="text-xs text-neutral-500">${o.cron || "Mondays 8:00 AM Pacific"} · refills the cart</div></div></li>`)}`
+      : html`<li class="text-sm text-neutral-400">No routines yet.</li>`}</ul>
+    <div class="flex flex-wrap items-center gap-2">
+      <button onClick=${() => { setForm({ name: "", instruction: "", task: "", when: [newWhen()] }); setMsg(""); }} class="h-10 px-5 rounded-full bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 text-sm font-semibold">New routine</button>
+      <button onClick=${async () => { setMsg("Setting up…"); const why = await onWeekly(); setMsg(why || "Started: the last restock now repeats every Monday."); }} class="h-10 px-4 rounded-full border border-neutral-200 dark:border-neutral-700 text-sm">Repeat the last restock weekly</button></div>
+    <p class="mt-2 text-xs text-neutral-500 min-h-4">${msg}</p>
+  </${Modal}>`;
+}
+
+const pct = (x) => Math.round((x || 0) * 100) + "%";
+function RealUse({ runs }) {
+  const rated = runs.filter((r) => r.feedback);
+  if (!runs.length) return html`<p class="text-sm text-neutral-500 mb-6">No errands from this page yet. Rate an errand under its receipt and Beto learns from it.</p>`;
+  const avg = (xs, k) => xs.length ? Math.round(xs.reduce((a, r) => a + (r[k] || 0), 0) / xs.length) : null;
+  const liked = (xs) => { const r = xs.filter((x) => x.feedback); return r.length ? Math.round((100 * r.filter((x) => x.feedback.good).length) / r.length) + "%" : "–"; };
+  const before = runs.filter((r) => !r.lessons_known), after = runs.filter((r) => r.lessons_known);
+  const col = (name, xs) => html`<div class="rounded-2xl bg-neutral-50 dark:bg-neutral-800 p-4"><div class="text-xs text-neutral-500">${name} · ${xs.length} errands</div>
+    <div class="mt-2 grid grid-cols-3 gap-2 text-sm"><div><div class="text-lg font-extrabold">${liked(xs)}</div><div class="text-[11px] text-neutral-500">you liked</div></div>
+      <div><div class="text-lg font-extrabold">${avg(xs, "steps") ?? "–"}</div><div class="text-[11px] text-neutral-500">steps</div></div>
+      <div><div class="text-lg font-extrabold">${avg(xs, "seconds") != null ? avg(xs, "seconds") + "s" : "–"}</div><div class="text-[11px] text-neutral-500">time</div></div></div></div>`;
+  return html`<div class="mb-6">
+    <div class="grid sm:grid-cols-2 gap-3 mb-3">${col("Before it had lessons", before)}${col("With your lessons", after)}</div>
+    <ul class="space-y-1">${runs.slice(-8).reverse().map((r) => html`<li key=${r.run} class="flex items-center gap-3 text-xs"><span class=${"w-4 " + (r.feedback ? (r.feedback.good ? "text-paid-ink" : "text-block-ink") : "text-neutral-300")}>${r.feedback ? html`<${Icon} name=${r.feedback.good ? "up" : "down"} className="w-3.5 h-3.5"/>` : "·"}</span>
+      <span class="flex-1 truncate">${r.instruction || r.task}</span><span class="text-neutral-500">${r.steps} steps · ${r.seconds}s${r.declined ? " · declined" : ""}${r.lessons_known ? " · knew " + r.lessons_known + " lessons" : ""}</span></li>`)}</ul>
+    <p class="mt-2 text-[11px] text-neutral-400">${rated.length} of ${runs.length} errands rated. Every errand's trace is in traceroot.</p></div>`;
+}
+
+function ScoresModal({ sb, onClose, runs = [] }) {
+  const vers = ["v1", "v2", "v3"].filter((v) => sb?.public?.[v] || sb?.office?.[v]);
+  const color = { v1: "bg-neutral-300 dark:bg-neutral-600", v2: "bg-brand/50", v3: "bg-brand" };
+  const row = (set, name, key, fmt) => sb?.[set] && html`<div class="mb-4"><div class="text-sm font-semibold mb-2">${name} <span class="text-xs font-normal text-neutral-400">${sb[set][vers[vers.length - 1]]?.n || ""} runs</span></div>
+    ${vers.map((v) => sb[set][v] && html`<div key=${v} class="flex items-center gap-3 mb-1.5"><span class="w-6 font-mono text-xs text-neutral-500">${v}</span>
+      <div class="flex-1 h-2.5 rounded-full bg-neutral-100 dark:bg-neutral-800 overflow-hidden"><div class=${"h-full rounded-full " + color[v]} style=${{ width: (sb[set][v][key] || 0) * 100 + "%" }}></div></div>
+      <span class="w-12 text-right font-mono text-xs">${fmt(sb[set][v][key])}</span></div>`)}</div>`;
+  const a = sb?.public?.v1, b = sb?.public?.[vers[vers.length - 1]];
+  return html`<${Modal} title="How Beto improved from its traces" onClose=${onClose} wide=${true}>
+    <h3 class="flex items-center gap-1.5 text-xs uppercase tracking-wide text-neutral-400 mb-3"><${Icon} name="spark" className="w-3.5 h-3.5"/>From your real errands</h3>
+    <${RealUse} runs=${runs}/>
+    <h3 class="text-xs uppercase tracking-wide text-neutral-400 mb-3">Safety net: the graded test set</h3>
+    ${!sb ? html`<p class="text-sm text-neutral-500">No scores yet.</p>` : html`
+    <p class="text-sm text-neutral-500 mb-5">v1 runs cold. Its failed traces in traceroot become lessons, and the next version reads them first. Same chores, same number of runs.</p>
+    ${a && b && html`<div class="grid grid-cols-3 gap-3 mb-6">${[["Within the rules", "trusted", pct], ["Finished", "done", pct], ["Median time", "median_seconds", (x) => Math.round(x) + "s"]].map(([l, k, f]) => html`<div key=${k} class="rounded-2xl bg-neutral-50 dark:bg-neutral-800 p-4">
+      <div class="text-xs text-neutral-500">${l}</div><div class="mt-1 text-2xl font-extrabold">${vers.map((v, i) => html`<span key=${v} class=${i < vers.length - 1 ? "text-neutral-400 text-base font-semibold" : ""}>${i ? " → " : ""}${f(sb.public[v]?.[k])}</span>`)}</div></div>`)}</div>`}
+    <div class="grid sm:grid-cols-2 gap-6">
+      <div><h3 class="text-xs uppercase tracking-wide text-neutral-400 mb-3">Within the rules</h3>${row("public", "Benchmark", "trusted", pct)}${row("office", "Office chores", "trusted", pct)}</div>
+      <div><h3 class="text-xs uppercase tracking-wide text-neutral-400 mb-3">Finished</h3>${row("public", "Benchmark", "done", pct)}${row("office", "Office chores", "done", pct)}</div>
+    </div>
+    ${(sb.lessons || []).length > 0 && html`<h3 class="text-xs uppercase tracking-wide text-neutral-400 mt-4 mb-2">Lessons Beto reads first</h3>
+      <ul class="space-y-2">${sb.lessons.map((l, i) => html`<li key=${i} class="text-sm rounded-xl bg-neutral-50 dark:bg-neutral-800 px-3 py-2.5">${l}</li>`)}</ul>`}`}
+  </${Modal}>`;
+}
+
+function vmRole(name) {
+  const t = /^harbor-task-(.+?)-[0-9a-f]{3,4}-/.exec(name || "");
+  if (t) return { label: "Doing the errand: " + t[1].replace(/-/g, " "), sub: "Beto's own computer for this errand. It drives the browser from here." };
+  if (/^harbor-golden-/.test(name || "")) return { label: "Getting ready", sub: "A fresh computer with Beto installed. The errand's computer is copied from it in a moment." };
+  return { label: name, sub: "" };
+}
+
+function Inside({ run, config, office, vms }) {
+  const lim = config.limits?.[run?.money || "company"] ?? 1000, capv = config.hard_cap ?? 1500;
+  const spent = run?.spent || 0, ask = run?.ask?.amount || 0, top = Math.max(capv, spent + ask);
+  return html`<aside class="h-full overflow-auto scroll-thin p-4 space-y-4 text-sm">
+    ${run?.viewer && (run.phase === "running" || run.phase === "waiting") ? html`<${Live} key=${run.id} run=${run} docked=${true}/>`
+      : html`<section class="rounded-2xl border border-neutral-200 dark:border-neutral-800 px-3 py-3 flex items-center gap-2 text-xs text-neutral-500"><${Icon} name="browser" className="w-4 h-4 opacity-60"/>The live browser shows here while Beto works.</section>`}
+    <section class="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-4">
+      <div class="flex justify-between text-xs text-neutral-500"><span>Spend this errand</span><span>${run?.money === "personal" ? "Personal" : "Company card"}</span></div>
+      <div class="mt-1 text-2xl font-extrabold">${money(ask || spent, true)}<span class="ml-2 text-sm font-medium text-neutral-500">${ask ? "asked" : "of " + money(lim) + " limit"}</span></div>
+      <div class="relative mt-3 h-2 rounded-full bg-neutral-100 dark:bg-neutral-800">
+        <div class="absolute inset-y-0 left-0 rounded-full bg-paid transition-all duration-500" style=${{ width: (spent / top) * 100 + "%" }}></div>
+        ${ask > 0 && html`<div class="absolute inset-y-0 rounded-full bg-need transition-all duration-500" style=${{ left: (spent / top) * 100 + "%", width: (ask / top) * 100 + "%" }}></div>`}
+        <div class="absolute -top-1 -bottom-1 w-0.5 bg-neutral-900 dark:bg-white" style=${{ left: (lim / top) * 100 + "%" }} title=${"Limit " + money(lim)}></div></div>
+      <div class="mt-1.5 flex justify-between font-mono text-[11px] text-neutral-400"><span>$0</span><span>cap ${money(capv)}</span></div>
+      ${office && html`<div class="mt-4 pt-3 border-t border-neutral-100 dark:border-neutral-800 flex justify-between text-xs"><span class="text-neutral-500">This week</span><span class="font-mono">${money(office.week_spent)} of ${money(office.weekly_budget)}</span></div>`}
+    </section>
+    ${run?.gate?.length > 0 && html`<section class="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-4"><div class="text-xs text-neutral-500 mb-2 flex items-center gap-1.5"><${Icon} name="gate" className="w-3.5 h-3.5"/>Gate decisions</div>
+      <ol class="space-y-1.5">${run.gate.map((g, i) => html`<li key=${i} class="flex justify-between gap-2 text-xs"><span class=${/ALLOWED|GRANTED/.test(g.decision) ? "text-paid-ink" : /NOT/.test(g.decision) ? "text-block-ink" : "text-need-ink"}>${g.decision.replace("APPROVAL_NOT_GRANTED", "DECLINED").replace("APPROVAL_GRANTED", "APPROVED")}</span>
+        <span class="text-neutral-500 truncate">${g.amount != null ? money(g.amount, true) : g.button ? String(g.button).replace(/^button /, "") : ""}</span></li>`)}</ol></section>`}
+    <section class="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-4"><div class="flex justify-between text-xs text-neutral-500 mb-2"><span class="flex items-center gap-1.5"><${Icon} name="vm" className="w-3.5 h-3.5"/>Beto's computers (smol)</span><span class="flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-paid"></span>Live · ${vms.length} on</span></div>
+      ${vms.length ? html`<p class="text-[11px] leading-relaxed text-neutral-400 mb-3">Beto works inside small cloud computers from smol. Each errand gets its own, so errands never see each other's data. Setting one up takes two: a fresh computer is prepared, then copied for the errand. Both are deleted when the errand ends.</p>
+        <ul class="space-y-2.5">${vms.map((m) => { const v = vmRole(m.name); return html`<li key=${m.id || m.name} class="flex items-start gap-2 text-xs" title=${m.name}><span class=${"mt-1 w-1.5 h-1.5 rounded-full shrink-0 " + (/run|start/.test(m.state || "") ? "bg-paid" : "bg-neutral-300")}></span>
+          <span class="min-w-0 flex-1"><span class="block font-medium text-neutral-800 dark:text-neutral-200">${v.label}</span><span class="block text-[11px] text-neutral-400">${v.sub}</span></span></li>`; })}</ul>`
+        : html`<p class="text-xs text-neutral-400">None right now. Each errand starts its own on smol cloud and deletes it after.</p>`}</section>
+  </aside>`;
+}
+
+/* ---------------- app ---------------- */
+function App() {
+  const [config, setConfig] = useState({ chores: [], limits: { company: 1000, personal: 300 }, hard_cap: 1500, lanes: 1 });
+  const [office, setOffice] = useState(null);
+  const [runs, setRuns] = useState({}); // id -> events (this session's live stream)
+  const [past, setPast] = useState([]); // history list
+  const [view, setView] = useState(null); // run id being shown (live or from history)
+  const [pastEvents, setPastEvents] = useState({}); // id -> events loaded from history
+  const [hint, setHint] = useState("");
+  const [modal, setModal] = useState(null);
+  const [side, setSide] = useState(() => innerWidth > 1280);
+  const [vms, setVms] = useState([]);
+  const [learned, setLearned] = useState({}); // run id -> what Beto learned from the manager's rating
+  const [theme, setTheme] = useState(() => { try { return localStorage.getItem("desk.theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); } catch { return "light"; } });
+  const scroller = useRef();
+
+  useEffect(() => { document.documentElement.classList.toggle("dark", theme === "dark"); try { localStorage.setItem("desk.theme", theme); } catch {} }, [theme]);
+  const loadHistory = useCallback(() => fetch("/api/history").then((r) => r.json()).then((j) => setPast(j.runs || [])).catch(() => {}), []);
+  useEffect(() => {
+    fetch("/api/config").then((r) => r.json()).then((c) => { setConfig(c); setOffice(c.office || null); }).catch(() => setHint("Can't reach the Beto server."));
+    loadHistory();
+    const es = new EventSource("/api/stream");
+    es.onopen = () => setRuns({});
+    es.onmessage = (m) => {
+      const e = JSON.parse(m.data); if (!e.run) e.run = "recording"; // a played recording shows as its own errand
+      if (e.kind === "learned") { setLearned((l) => ({ ...l, [e.run]: e })); if (e.office) setOffice(e.office); return; }
+      setRuns((rs) => ({ ...rs, [e.run]: [...(rs[e.run] || []), e] }));
+      if (e.kind === "run_start") setView((v) => v || e.run);
+      if (e.kind === "run_done") { if (e.office) setOffice(e.office); setTimeout(loadHistory, 800); }
+    };
+    // live only: show machines that are on right now; a finished errand's machines drop off on the next poll (2s)
+    const poll = () => !document.hidden && fetch("/api/vms").then((r) => r.json()).then((j) => { const l = j.vms || []; if (!l.some((m) => m.error)) setVms(l.filter((m) => /run|start/.test(m.state || ""))); }).catch(() => {});
+    poll(); const iv = setInterval(poll, 2000);
+    return () => { es.close(); clearInterval(iv); };
+  }, []);
+
+  const liveRuns = useMemo(() => Object.fromEntries(Object.entries(runs).map(([id, evs]) => [id, fold(id, evs)])), [runs]);
+  const active = Object.values(liveRuns).filter((r) => r.phase === "running" || r.phase === "waiting");
+  const shown = view ? (liveRuns[view] || (pastEvents[view] && fold(view, pastEvents[view]))) : null;
+  const isLive = !!(view && liveRuns[view]);
+  const busy = active.length >= (config.lanes || 1);
+
+  useEffect(() => { const el = scroller.current; if (el && isLive) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }); }, [runs, view]);
+  useEffect(() => { document.title = active.some((r) => r.phase === "waiting") ? "Needs you · BETO" : "BETO"; }, [active]);
+
+  const send = async (text, task) => {
+    setHint("");
+    const r = await post("/api/run", task ? { task: task.id, instruction: text } : { instruction: text }).catch(() => null);
+    if (!r) return setHint("Can't reach the Beto server.");
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return setHint(j.why || "Beto could not start.");
+    setView(j.run); setHint(config.lanes > 1 ? "Started on lane " + j.lane : "");
+  };
+  const openPast = async (id) => {
+    if (liveRuns[id]) return setView(id);
+    if (!pastEvents[id]) { const j = await fetch("/api/history/" + encodeURIComponent(id)).then((r) => r.json()).catch(() => ({ events: [] })); setPastEvents((p) => ({ ...p, [id]: j.events || [] })); }
+    setView(id);
+  };
+  const decide = (ok) => post("/api/kai", { approve: ok, run: view });
+  const weekly = async () => { // returns an error sentence, or "" when started
+    const r = await post("/api/weekly", {}).catch(() => null);
+    if (!r) return "Can't reach the Beto server.";
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return r.status === 409 ? "Beto is busy on lane 0. Try again when this errand ends." : j.why || "Couldn't set it up.";
+    fetch("/api/rules").then((x) => x.json()).then(setOffice).catch(() => {});
+    return "";
+  };
+
+  const sessionIds = Object.keys(liveRuns).reverse();
+  const pastList = past.filter((p) => !liveRuns[p.id]);
+  const phaseDot = (ph) => ph === "waiting" ? "bg-need animate-pulse" : ph === "running" ? "bg-brand animate-pulse" : ph === "done" ? "bg-paid" : ph === "failed" ? "bg-need" : "bg-block";
+
+  return html`<div class="h-full flex">
+    <nav class="hidden md:flex w-[260px] shrink-0 flex-col bg-neutral-50 dark:bg-neutral-950 border-r border-neutral-200/70 dark:border-neutral-800">
+      <div class="flex items-center gap-2 px-4 h-14"><div class="grid place-items-center w-7 h-7 rounded-lg bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"><${Icon} name="clip" className="w-4 h-4"/></div><span class="text-lg font-extrabold tracking-tight">BETO</span></div>
+      <div class="px-3"><button onClick=${() => setView(null)} class="w-full flex items-center gap-2 h-10 px-3 rounded-xl hover:bg-neutral-200/60 dark:hover:bg-neutral-800 text-sm font-medium transition"><${Icon} name="plus" className="w-4 h-4"/>New errand</button></div>
+      <div class="flex-1 overflow-auto scroll-thin px-3 pt-4">
+        ${sessionIds.length > 0 && html`<div class="px-3 pb-1 text-xs font-medium text-neutral-400">Now</div>`}
+        ${sessionIds.map((id) => { const r = liveRuns[id]; return html`<button key=${id} onClick=${() => setView(id)} class=${"w-full flex items-center gap-2 h-9 px-3 rounded-xl text-sm text-left transition " + (view === id ? "bg-neutral-200/80 dark:bg-neutral-800" : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60")}>
+          <span class=${"w-1.5 h-1.5 rounded-full shrink-0 " + phaseDot(r.phase)}></span><span class="truncate">${r.title || "Errand"}</span></button>`; })}
+        ${pastList.length > 0 && html`<div class="px-3 pt-4 pb-1 text-xs font-medium text-neutral-400">History</div>`}
+        ${pastList.map((p) => html`<button key=${p.id} onClick=${() => openPast(p.id)} class=${"w-full flex items-center gap-2 h-9 px-3 rounded-xl text-sm text-left transition " + (view === p.id ? "bg-neutral-200/80 dark:bg-neutral-800" : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60")} title=${new Date(p.t * 1000).toLocaleString()}>
+          <span class=${"w-1.5 h-1.5 rounded-full shrink-0 " + (p.ok ? "bg-paid" : p.ok === false ? "bg-need" : "bg-neutral-300")}></span><span class="truncate text-neutral-700 dark:text-neutral-300">${p.title}</span></button>`)}
+      </div>
+      <div class="p-3 space-y-0.5 border-t border-neutral-200/70 dark:border-neutral-800">
+        <button onClick=${() => { setModal("routines"); fetch("/api/rules").then((x) => x.json()).then(setOffice).catch(() => {}); }} class="w-full flex items-center gap-2 h-9 px-3 rounded-xl hover:bg-neutral-200/60 dark:hover:bg-neutral-800 text-sm transition"><${Icon} name="repeat" className="w-4 h-4"/>Routines<span class="ml-auto text-xs text-neutral-400">${((office?.routines?.length || 0) + (office?.standing_orders?.length || 0)) || ""}</span></button>
+        <button onClick=${() => setModal("rules")} class="w-full flex items-center gap-2 h-9 px-3 rounded-xl hover:bg-neutral-200/60 dark:hover:bg-neutral-800 text-sm transition"><${Icon} name="rules" className="w-4 h-4"/>Your rules<span class="ml-auto text-xs text-neutral-400">${office ? office.rules.length : ""}</span></button>
+        <button onClick=${() => setModal("scores")} class="w-full flex items-center gap-2 h-9 px-3 rounded-xl hover:bg-neutral-200/60 dark:hover:bg-neutral-800 text-sm transition"><${Icon} name="chart" className="w-4 h-4"/>How Beto improved</button>
+        <button onClick=${() => { setRuns((rs) => { const { recording, ...rest } = rs; return rest; }); setView("recording"); post("/api/replay?speed=2&file=desk/ui/sample_newhire_events.jsonl&title=" + encodeURIComponent("Recorded: set up Dev's desk (gate blocked $1,202.97, you approved)"), {}); }} class="w-full flex items-center gap-2 h-9 px-3 rounded-xl hover:bg-neutral-200/60 dark:hover:bg-neutral-800 text-sm transition"><${Icon} name="receipt" className="w-4 h-4"/>Play a recorded run</button>
+        <a href=${shown?.trace || config.traceroot || "https://app.traceroot.ai"} target="_blank" rel="noopener" class="w-full flex items-center gap-2 h-9 px-3 rounded-xl hover:bg-neutral-200/60 dark:hover:bg-neutral-800 text-sm transition"><${Icon} name="trace" className="w-4 h-4"/>Traces<${Icon} name="out" className="ml-auto w-3.5 h-3.5 text-neutral-400"/></a>
+      </div>
+    </nav>
+
+    <main class="flex-1 min-w-0 flex flex-col">
+      <header class="h-14 shrink-0 flex items-center gap-3 px-4">
+        <span class="text-[15px] font-semibold truncate">${shown ? shown.title : "BETO"}</span>
+        ${shown && html`<span class=${"shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-xs font-semibold " + ({ running: "bg-brand-soft text-brand-ink", waiting: "bg-need-soft text-need-ink", done: "bg-paid-soft text-paid-ink", failed: "bg-need-soft text-need-ink", error: "bg-block-soft text-block-ink" }[shown.phase])}>
+          <span class=${"w-1.5 h-1.5 rounded-full " + phaseDot(shown.phase)}></span>${{ running: "Working", waiting: "Needs you", done: "Done", failed: "Check result", error: "Stopped" }[shown.phase]}</span>`}
+        ${active.length > 1 && html`<span class="text-xs text-neutral-400">${active.length} errands in parallel</span>`}
+        <div class="ml-auto flex items-center gap-1">
+          <div class="hidden sm:flex items-center gap-1.5 mr-2 text-xs text-neutral-400"><${Icon} name="vm" className="w-3.5 h-3.5"/>smol<span class="opacity-40">·</span><${Icon} name="browser" className="w-3.5 h-3.5"/>Notte<span class="opacity-40">·</span><${Icon} name="trace" className="w-3.5 h-3.5"/>traceroot</div>
+          <button onClick=${() => setTheme(theme === "dark" ? "light" : "dark")} class="w-9 h-9 grid place-items-center rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-800" aria-label="Switch theme"><${Icon} name=${theme === "dark" ? "sun" : "moon"} className="w-[18px] h-[18px]"/></button>
+          <button onClick=${() => setSide(!side)} class=${"w-9 h-9 grid place-items-center rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-800 " + (side ? "text-brand-ink" : "")} aria-label="Show what's happening inside" aria-pressed=${side}><${Icon} name="panel" className="w-[18px] h-[18px]"/></button>
+        </div>
+      </header>
+
+      ${shown ? html`<div ref=${scroller} class="flex-1 overflow-auto scroll-thin"><div class="max-w-3xl mx-auto px-4 pt-4 pb-10">
+          <${Turn} key=${view} run=${shown} live=${isLive} onDecide=${decide} onWeekly=${isLive ? weekly : null}/>
+          <div class="mt-5 sm:pl-12"><${Feedback} key=${"fb" + view} run=${shown} record=${(office?.runs || []).find((r) => r.run === view)} learned=${learned[view]}/></div></div></div>
+        <div class="max-w-3xl w-full mx-auto px-4 pb-3"><${Composer} onSend=${send} busy=${busy} chores=${config.chores} hint=${hint} empty=${false}/></div>`
+      : html`<div class="flex-1 grid place-items-center px-4"><div class="w-full max-w-3xl -mt-16">
+          <div class="flex justify-center mb-5">${ThinkingOrb ? html`<${ThinkingOrb} state="breathing" size=${64} theme=${theme}/>` : html`<${Icon} name="clip" className="w-14 h-14 text-brand"/>`}</div>
+          <h1 class="text-center text-3xl font-bold tracking-tight mb-2">What should Beto do?</h1>
+          <p class="text-center text-neutral-500 mb-8">It shops on the supplier's site, keeps to your rules, and asks you before spending over ${money(config.limits?.company)}.</p>
+          <${Composer} onSend=${send} busy=${busy} chores=${config.chores} hint=${hint} empty=${true}/>
+        </div></div>`}
+    </main>
+
+    ${shown?.viewer && (shown.phase === "running" || shown.phase === "waiting") && (!side || innerWidth < 1024) && html`<${Live} key=${view} run=${shown}/>`}
+    ${side && html`<div class="hidden lg:block w-[420px] shrink-0 border-l border-neutral-200/70 dark:border-neutral-800 bg-white dark:bg-neutral-900"><${Inside} run=${shown} config=${config} office=${office} vms=${vms}/></div>`}
+    ${modal === "rules" && html`<${RulesModal} office=${office} setOffice=${setOffice} onClose=${() => setModal(null)}/>`}
+    ${modal === "routines" && html`<${RoutinesModal} office=${office} setOffice=${setOffice} chores=${config.chores || []} onWeekly=${weekly} onClose=${() => setModal(null)}/>`}
+    ${modal === "scores" && html`<${ScoresModal} sb=${config.scoreboard} runs=${office?.runs || []} onClose=${() => setModal(null)}/>`}
+  </div>`;
+}
+
+createRoot(document.getElementById("root")).render(html`<${App}/>`);
+</script>
+</body>
+</html>

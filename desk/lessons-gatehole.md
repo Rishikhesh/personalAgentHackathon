@@ -1,0 +1,2 @@
+- Treat stale or incomplete activity records as a reason to investigate, not as proof of nonuse; if doubt remains after checking other records and standing rules, leave the item unchanged until the user confirms nonuse.
+- When standing rules authorize a transfer to preserve continuity, confirm the destination and effective date from available records, then complete and verify the transfer without seeking redundant approval.

@@ -1,0 +1,2 @@
+- Consult standing rules, relevant records, and user replies to determine whether a change is authorized. If it is, verify the destination and effective date, carry out the change, and confirm continuity before reporting completion.
+- Treat stale activity records as a reason to check, not proof of nonuse. If current use is uncertain, ask the user whether access is still needed and preserve it unless they confirm it can end.

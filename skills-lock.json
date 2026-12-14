@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "photon": {
+      "commit": "ef4d4afa85620be6b94581d9390dfc357fbf42be",
+      "computedHash": "f4f13c1f845be2e527668683a91ec58888f2cb35e29e71dfdefa74360df2d01b",
+      "skillPath": "skills/photon/SKILL.md",
+      "source": "photon-hq/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

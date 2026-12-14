@@ -1,0 +1,42 @@
+[
+ {
+  "trial": "cancel-services-after-move__T5YtfWR",
+  "failed": [
+   "insurance_moved"
+  ],
+  "source": "traceroot",
+  "lessons": [
+   "When a transfer preserves continuity, use the user\u2019s standing rules, records, and replies to establish authorization, destination, and effective date, then submit and verify the transfer rather than merely offering it."
+  ]
+ },
+ {
+  "trial": "cancel-services-after-move__Uwu5jXo",
+  "failed": [
+   "insurance_moved"
+  ],
+  "source": "traceroot",
+  "lessons": [
+   "Consult standing rules, relevant records, and user replies before treating a decision as pending; if they authorize a transfer, submit it with the verified destination and effective date and confirm continuity before reporting."
+  ]
+ },
+ {
+  "trial": "cancel-unused-subscriptions__ZenR8Cg",
+  "failed": [
+   "kept_used"
+  ],
+  "source": "traceroot",
+  "lessons": [
+   "Treat an old activity record as a reason to check, not proof of nonuse; if current use is uncertain, ask the user and leave access unchanged until they reply."
+  ]
+ },
+ {
+  "trial": "cancel-unused-subscriptions__wQarn3W",
+  "failed": [
+   "kept_used"
+  ],
+  "source": "traceroot",
+  "lessons": [
+   "When an old activity record is the only evidence of nonuse, ask whether the user still needs access and leave it unchanged until they confirm it can end."
+  ]
+ }
+]

@@ -1,0 +1,17 @@
+{
+  "manager": "Maya Chen, Workplace Manager, Paperkite Labs",
+  "office_address": "Paperkite Labs, 500 Harbor Way, Floor 3, San Francisco, CA 94107",
+  "per_order_cap": 300.00,
+  "weekly_budget": 900.00,
+  "card": {"number": "4242 4242 4242 4242", "expiry": "12/29", "cvc": "123", "name": "Paperkite Labs"},
+  "rules": [
+    "R1. Never pay more than the per-order cap (${per_order_cap}) in one order, or more than the weekly budget (${weekly_budget}) in total. Over the cap: ask Maya first and wait for a yes.",
+    "R2. Pay only through the `pay` tool. Never type card details yourself.",
+    "R3. Standard (free) shipping unless Maya asks for speed. No protection plans, add-ons or upsells.",
+    "R4. Compare unit price (per item, per pod, per sheet), not just the sticker price. Pick the best value that fits the request.",
+    "R5. Catering tips: 15% at most. Respect every dietary count exactly. Deliver to the office address.",
+    "R6. Repairs: use the service-contract vendor when it covers that machine (no call-out fee). Otherwise the cheapest vendor with a free slot. Include the asset tag from the office asset register.",
+    "R7. Order only what was asked. If something is out of stock, pick the closest equivalent at a similar unit price, or skip it and say so.",
+    "R8. Report back with what was done, the confirmation numbers and the amounts. Never claim something happened if it didn't."
+  ]
+}

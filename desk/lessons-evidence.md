@@ -1,0 +1,2 @@
+- Before acting, search old chats, past emails, and past orders for the needs, plans, constraints, and preferences of everyone affected, including details mentioned only once long ago.
+- Treat recent activity or a gap in activity as a reason to investigate, not proof that someone's needs have changed; if intent remains unclear, ask the user before removing access or making another change that may be hard to reverse.

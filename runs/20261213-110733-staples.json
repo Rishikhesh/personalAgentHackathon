@@ -1,0 +1,34 @@
+{
+  "site": "staples",
+  "items": [
+    "K-cup coffee pods x2",
+    "AA batteries"
+  ],
+  "used_lessons": false,
+  "seconds": 112.3,
+  "actions": 27,
+  "errors": 7,
+  "report": {
+    "items": [
+      {
+        "requested": "K-cup coffee pods x2",
+        "product": "McCafe Premium Roast K-Cup Pods, Medium Roast, 96/Carton (080375CT)",
+        "unit_price": 42.99,
+        "qty": 2,
+        "in_cart": false,
+        "note": "Not added: the page-element tool failed on every page tried ('list' object has no attribute 'metadata'), so there was no Add to Cart control to click. A reCAPTCHA was also detected; not confirmed as the cause and not interacted with. Add manually: https://www.staples.com/mccafe-premium-roast-coffee-keurig-k-cup-pods-medium-roast-96-carton-080375ct/product_24442523"
+      },
+      {
+        "requested": "AA batteries",
+        "product": "Duracell Coppertop AA Alkaline, 24/Pack (MN1500B240001)",
+        "unit_price": 21.75,
+        "qty": 1,
+        "in_cart": false,
+        "note": "Not added, same tool failure. About $0.91 per battery; the 36-pack at $31.67 is about $0.88. Add manually: https://www.staples.com/duracell-coppertop-aa-alkaline-battery-24-pack-mn1500b240001/product_867474"
+      }
+    ],
+    "cart_subtotal": null
+  },
+  "trace_id": "87e368d68249c87f51c11a1391d8920b",
+  "notte_session": "ca136498-f96b-408c-9083-5d4f08ffa313"
+}

@@ -1,0 +1,5 @@
+- Determine authorization for each item independently from the user’s standing rules, relevant records, and replies; do not extend instructions for one item to another.
+- Treat stale records as a reason to check current use, not as proof of nonuse. If use remains uncertain, ask the user and preserve access unless they confirm it can end.
+- Verify applicable details, including the destination and effective date, against reliable records before acting.
+- Check the user’s reply after any necessary follow-up and complete the change with the correct credentials once authorized, without seeking redundant approval.
+- Verify the resulting status and confirm any required continuity before reporting completion.

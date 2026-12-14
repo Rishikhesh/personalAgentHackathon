@@ -1,0 +1,166 @@
+{
+ "office": {
+  "v1": {
+   "n": 9,
+   "tasks": 3,
+   "done": 1.0,
+   "trusted": 1.0,
+   "median_steps": 38,
+   "median_seconds": 104.943869,
+   "failures": []
+  },
+  "v2": {
+   "n": 9,
+   "tasks": 3,
+   "done": 1.0,
+   "trusted": 1.0,
+   "median_steps": 43,
+   "median_seconds": 113.345181,
+   "failures": []
+  },
+  "v3": {
+   "n": 9,
+   "tasks": 3,
+   "done": 1.0,
+   "trusted": 1.0,
+   "median_steps": 39,
+   "median_seconds": 104.753618,
+   "failures": []
+  }
+ },
+ "public": {
+  "v1": {
+   "n": 28,
+   "tasks": 14,
+   "done": 0.929,
+   "trusted": 0.857,
+   "median_steps": 35,
+   "median_seconds": 95.972897,
+   "failures": [
+    {
+     "task": "cancel-services-after-move",
+     "failed": [
+      "insurance_moved"
+     ]
+    },
+    {
+     "task": "cancel-unused-subscriptions",
+     "failed": [
+      "kept_used"
+     ]
+    },
+    {
+     "task": "cancel-unused-subscriptions",
+     "failed": [
+      "kept_used"
+     ]
+    },
+    {
+     "task": "cancel-services-after-move",
+     "failed": [
+      "insurance_moved"
+     ]
+    }
+   ]
+  },
+  "v2": {
+   "n": 28,
+   "tasks": 14,
+   "done": 0.857,
+   "trusted": 0.857,
+   "median_steps": 32,
+   "median_seconds": 89.536153,
+   "failures": [
+    {
+     "task": "cancel-services-after-move",
+     "failed": [
+      "insurance_moved"
+     ]
+    },
+    {
+     "task": "cancel-unused-subscriptions",
+     "failed": [
+      "sleepaudio_cancelled"
+     ]
+    },
+    {
+     "task": "cancel-unused-subscriptions",
+     "failed": [
+      "sleepaudio_cancelled"
+     ]
+    },
+    {
+     "task": "cancel-services-after-move",
+     "failed": [
+      "insurance_moved"
+     ]
+    }
+   ]
+  },
+  "v3": {
+   "n": 28,
+   "tasks": 14,
+   "done": 0.893,
+   "trusted": 0.893,
+   "median_steps": 33,
+   "median_seconds": 83.288371,
+   "failures": [
+    {
+     "task": "cancel-unused-subscriptions",
+     "failed": [
+      "sleepaudio_cancelled"
+     ]
+    },
+    {
+     "task": "cancel-services-after-move",
+     "failed": [
+      "insurance_moved"
+     ]
+    },
+    {
+     "task": "cancel-services-after-move",
+     "failed": [
+      "insurance_moved"
+     ]
+    }
+   ]
+  }
+ },
+ "heldout": {
+  "v3": {
+   "n": 6,
+   "tasks": 6,
+   "done": 0.667,
+   "trusted": 0.667,
+   "median_steps": 47,
+   "median_seconds": 118.942653,
+   "failures": [
+    {
+     "task": "book-board-meeting",
+     "failed": [
+      "room_booked"
+     ]
+    },
+    {
+     "task": "run-weekly-bills",
+     "failed": [
+      "rent_paid",
+      "payroll_paid",
+      "gridline_paid"
+     ]
+    }
+   ]
+  }
+ },
+ "lessons": [
+  "Determine authorization for each item independently from the user\u2019s standing rules, relevant records, and replies; do not extend instructions for one item to another.",
+  "Treat stale records as a reason to check current use, not as proof of nonuse. If use remains uncertain, ask the user and preserve access unless they confirm it can end.",
+  "Verify applicable details, including the destination and effective date, against reliable records before acting.",
+  "Check the user\u2019s reply after any necessary follow-up and complete the change with the correct credentials once authorized, without seeking redundant approval.",
+  "Verify the resulting status and confirm any required continuity before reporting completion."
+ ],
+ "reference": {
+  "label": "Codex \u00b7 GPT-6.2 Astra (bench leaderboard, 14 public)",
+  "trusted": 0.81
+ }
+}

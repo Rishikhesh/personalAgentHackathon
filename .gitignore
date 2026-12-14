@@ -1,0 +1,14 @@
+.env
+.env.local
+.photon/
+node_modules/
+desk/live/state/
+media/
+personal-agent-bench/
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+.impeccable/
+desk/office.json
+.backups/
