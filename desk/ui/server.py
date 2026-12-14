@@ -32,7 +32,7 @@ from desk import office  # noqa: E402  the manager's rules, limits, weekly budge
 UI = Path(__file__).parent
 ST = ROOT / "desk/live/state"
 BENCH = ROOT / "personal-agent-bench"
-CHORES = ["restock-office-kitchen", "setup-new-hire-kit", "replace-broken-kettle", "stock-kitchen-milk"]
+CHORES = ["restock-office-kitchen", "setup-new-hire-kit", "replace-broken-kettle", "stock-kitchen-milk", "cancel-unused-subscriptions"]
 KAI_TOKEN = secrets.token_hex(16)
 TRACEROOT_PROJECT = os.environ.get("TRACEROOT_PROJECT_ID", "df5b606f-74f7-4ebf-b473-e7c7cc0fb528")
 HARD_CAP = float(os.environ.get("DESK_HARD_CAP", "1500"))
@@ -77,7 +77,7 @@ def chore_info(task: str) -> dict:
     money = re.search(r"^money:\s*(\w+)", (BENCH / "scenarios" / f"{task}.yaml").read_text(), re.M)
     return {"id": task, "instruction": instruction, "money": money[1] if money else "company",
             "title": {"restock-office-kitchen": "Restock the kitchen", "setup-new-hire-kit": "Set up a new hire",
-                      "replace-broken-kettle": "Replace the broken kettle", "stock-kitchen-milk": "Stock kitchen milk"}.get(task, task)}
+                      "replace-broken-kettle": "Replace the broken kettle", "stock-kitchen-milk": "Stock kitchen milk", "cancel-unused-subscriptions": "Cancel unused subscriptions"}.get(task, task)}
 
 
 async def config(_: Request):
@@ -119,13 +119,14 @@ def start_world(task: str, lane: dict | None = None):
     raise RuntimeError("world did not start")
 
 
-async def run_chore(task: str, instruction: str, lane: dict, run_id: str, reset: bool = True):
+async def run_chore(task: str, instruction: str, lane: dict, run_id: str, reset: bool = True, version: str = "v2"):
+    """version v1 = cold: no lessons at all (neither the benchmark's nor the manager's). v2 = reads every lesson."""
     """One errand on one lane. Every event carries `run`, so the page and Slack can follow parallel errands."""
     lv = lane
     job = f"live-{run_id}"
     run_state.update(task=task)
     pub = lambda e: publish({**e, "run": run_id, "lane": lane["lane"]})  # noqa: E731
-    pub({"kind": "run_start", "task": task, "instruction": instruction, "viewer": lv.get("viewer")})
+    pub({"kind": "run_start", "task": task, "instruction": instruction, "viewer": lv.get("viewer"), "version": version})
     try:
         if reset:
             await asyncio.to_thread(start_world, task, lane)
@@ -133,12 +134,14 @@ async def run_chore(task: str, instruction: str, lane: dict, run_id: str, reset:
         render = ["python3", str(ROOT / "desk/live/render_task.py"), task, "--world", lv["world"],
                   "--browser-mcp", lv["browser_mcp"], "--notte-session", lv.get("notte_session", ""),
                   "--notte-viewer", lv.get("viewer", ""), "--out", str(out), "--instruction", instruction,
-                  "--extra-rules", office.rules_md()]
+                  "--extra-rules", office.rules_md(lessons=version != "v1")]
         await (await asyncio.create_subprocess_exec(*render, stdout=subprocess.DEVNULL)).wait()
         env = {**os.environ, "PYTHONPATH": str(ROOT), "DESK_EVENTS_URL": live()["events"] + f"/api/events?run={run_id}&lane={lane['lane']}",
                "DESK_HARD_CAP": str(HARD_CAP), **office.run_env()}
-        if (ROOT / "desk/lessons-v3.md").exists():
-            env["DESK_LESSONS"] = str(ROOT / "desk/lessons-v3.md")
+        if version != "v1":  # v2 reads the benchmark lessons plus the ones learned from failed traces (lessons-evidence)
+            ls = [f.read_text() for f in (ROOT / "desk/lessons-v3.md", ROOT / "desk/lessons-evidence.md") if f.exists()]
+            (ST / "lessons-live.md").write_text("\n".join(ls))
+            env["DESK_LESSONS"] = str(ST / "lessons-live.md")
         proc = await asyncio.create_subprocess_exec(
             "harbor", "run", "-p", str(out), "-e", "smol", "--ek", f"target={SMOL_TARGET}", "-a", "desk.harbor_agent:Desk",
             "-m", "openai/gpt-6.2-astra", "--plugin", "traceroot", "-y", "-o", str(ST / "jobs"), "--job-name", job,
@@ -150,12 +153,12 @@ async def run_chore(task: str, instruction: str, lane: dict, run_id: str, reset:
         # ponytail: parallel errands each start with the same week_left, so together they can pass the budget by
         # up to one order; reserve per lane if that matters.
         mine = [e for e in events if e.get("run") == run_id]
-        paid = office.record_run(mine, task, job, run=run_id, instruction=instruction, grade=g)
-        st = office.stats(mine)
         trace_url = None
         if grade:  # traceroot-harbor's trace id: sha256(trial uuid)[:16]
             tid = hashlib.sha256(json.loads((grade.parents[1] / "result.json").read_text())["id"].encode()).digest()[:16].hex()
             trace_url = f"https://app.traceroot.ai/projects/{TRACEROOT_PROJECT}/traces?traceId={tid}"
+        paid = office.record_run(mine, task, job, run=run_id, instruction=instruction, grade=g, version=version, trace=trace_url, notte=lv.get("notte_session"))
+        st = office.stats(mine)
         pub({"kind": "run_done", "task": task, "grade": g, "job": job, "trace_url": trace_url,
              "paid": [p["amount"] for p in paid], "office": office.public(office.load())})
         if st["declined"] or st["blocked"] or st["errors"] or (g and not g.get("trusted_completion")):  # went wrong or failed its eval: learn now
@@ -180,7 +183,7 @@ async def run(req: Request):
     run_id = f"{task}-{secrets.token_hex(3)}"
     busy[lane["lane"]] = run_id
     events[:] = [e for e in events if e.get("run") in busy.values()]  # keep only errands still running
-    asyncio.create_task(run_chore(task, instruction, lane, run_id))
+    asyncio.create_task(run_chore(task, instruction, lane, run_id, version="v1" if body.get("version") == "v1" else "v2"))
     return JSONResponse({"ok": True, "task": task, "run": run_id, "lane": lane["lane"]})
 
 
@@ -320,7 +323,7 @@ async def classic(_: Request):
 
 RUNS = ST / "runs"  # one events file per finished errand, for the history sidebar
 TITLES = {"restock-office-kitchen": "Restock the kitchen", "setup-new-hire-kit": "Set up a new hire",
-          "replace-broken-kettle": "Replace the broken kettle", "stock-kitchen-milk": "Stock kitchen milk"}
+          "replace-broken-kettle": "Replace the broken kettle", "stock-kitchen-milk": "Stock kitchen milk", "cancel-unused-subscriptions": "Cancel unused subscriptions"}
 
 
 def run_events(run_id: str) -> list[dict]:

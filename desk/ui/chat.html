@@ -120,7 +120,7 @@ function reduce(run, e) {
   run = { ...run, lastT: e.t };
   if (!run.t0 && e.t) run.t0 = e.t;
   switch (e.kind) {
-    case "run_start": return { ...emptyRun(run.id), t0: e.t, lastT: e.t, title: e.instruction || e.task, instruction: e.instruction || e.task, task: e.task, viewer: e.viewer || null, lane: e.lane || 0, stage: 1 };
+    case "run_start": return { ...emptyRun(run.id), version: e.version || "v2", t0: e.t, lastT: e.t, title: e.instruction || e.task, instruction: e.instruction || e.task, task: e.task, viewer: e.viewer || null, lane: e.lane || 0, stage: 1 };
     case "start": run.stage = Math.max(run.stage, 1); return run;
     case "weekly":
       run.weekly = e.stage; run.title = run.title || "Weekly standing order"; run.instruction = run.instruction || "Weekly standing order";
@@ -371,7 +371,7 @@ function Turn({ run, live, onDecide, onWeekly }) {
   const working = run.phase === "running" || run.phase === "waiting";
   const keyGates = run.gate.filter((g) => g.amount != null || g.button);
   return html`<div class="space-y-5">
-    <div class="flex justify-end animate-rise"><div class="max-w-[85%] rounded-3xl bg-neutral-100 dark:bg-neutral-800 px-5 py-3 text-[15px] leading-relaxed">${run.instruction}</div></div>
+    <div class="flex justify-end items-start gap-2 animate-rise">${run.version && html`<span class=${"mt-3 shrink-0 h-6 px-2 rounded-full text-[11px] font-semibold leading-6 " + (run.version === "v1" ? "bg-block-soft text-block-ink" : "bg-brand-soft text-brand-ink")}>${run.version === "v1" ? "v1 · no lessons" : "v2 · with lessons"}</span>`}<div class="max-w-[85%] rounded-3xl bg-neutral-100 dark:bg-neutral-800 px-5 py-3 text-[15px] leading-relaxed">${run.instruction}</div></div>
     <div class="flex gap-4 animate-rise">
       <div class="shrink-0 pt-0.5"><${Orb} run=${run} size=${32}/></div>
       <div class="min-w-0 flex-1 space-y-4">
@@ -395,16 +395,19 @@ function Turn({ run, live, onDecide, onWeekly }) {
 function Composer({ onSend, busy, chores, hint, empty }) {
   const [text, setText] = useState("");
   const [task, setTask] = useState(null);
+  const [cold, setCold] = useState(false); // true = v1: run with no lessons, to compare against v2
   const ref = useRef();
   useEffect(() => { const el = ref.current; if (el) { el.style.height = "auto"; el.style.height = Math.min(200, el.scrollHeight) + "px"; } }, [text]);
   useEffect(() => { const k = (e) => { if (e.key === "/" && document.activeElement !== ref.current) { e.preventDefault(); ref.current?.focus(); } }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, []);
-  const send = () => { const t = text.trim(); if (!t || busy) return; onSend(t, task); setText(""); setTask(null); };
+  const send = () => { const t = text.trim(); if (!t || busy) return; onSend(t, task, cold); setText(""); setTask(null); };
   const box = html`<div class="rounded-[28px] bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 shadow-[0_8px_30px_-12px_rgba(0,0,0,.18)] px-4 pt-3 pb-2">
     <textarea ref=${ref} rows="1" value=${text} onInput=${(e) => setText(e.target.value)} placeholder=${busy ? "Beto is busy on every lane…" : "Ask Beto to do an errand"}
       onKeyDown=${(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
       class="w-full resize-none bg-transparent outline-none text-[16px] leading-6 placeholder:text-neutral-400 max-h-[200px] scroll-thin" aria-label="Errand"></textarea>
     <div class="flex items-center justify-between pt-1">
-      <span class="text-xs text-neutral-400">${task ? html`<span class="text-brand-ink font-medium">Using ${task.title}</span>` : "Asks you before going over your limits"}</span>
+      <span class="flex items-center gap-2 text-xs text-neutral-400">
+        <button onClick=${() => setCold(!cold)} aria-pressed=${cold} title="v1 runs with no lessons at all, so you can compare it with v2" class=${"h-7 px-2.5 rounded-full border font-semibold transition " + (cold ? "border-block text-block-ink bg-block-soft" : "border-brand/40 text-brand-ink bg-brand-soft/60")}>${cold ? "v1 · no lessons" : "v2 · with lessons"}</button>
+        ${task ? html`<span class="text-brand-ink font-medium">Using ${task.title}</span>` : "Asks you before going over your limits"}</span>
       <button onClick=${send} disabled=${!text.trim() || busy} aria-label="Send" class="grid place-items-center w-9 h-9 rounded-full bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 disabled:bg-neutral-200 disabled:text-neutral-400 dark:disabled:bg-neutral-700 transition active:scale-95"><${Icon} name="send" className="w-5 h-5"/></button>
     </div>
   </div>`;
@@ -531,6 +534,40 @@ function RoutinesModal({ office, setOffice, chores, onWeekly, onClose }) {
 }
 
 const pct = (x) => Math.round((x || 0) * 100) + "%";
+const DEMO_VIDEO = "/static/beto-v1-v2.webm";
+// the benchmark failure each chore's lesson was learned from (desk/lessons-evidence.evidence.json)
+const ORIGIN = { "cancel-unused-subscriptions": {
+  what: "On the graded test, Beto cancelled a subscription someone still used. Its trace shows it never opened the old chat with Sam from 2 months ago, or five recent emails, where that need was written down.",
+  trace: "https://app.traceroot.ai/projects/df5b606f-74f7-4ebf-b473-e7c7cc0fb528/traces?traceId=9b111a7615366c1a8c5bf25548cda20b",
+  lessons: ["Before acting, search old chats, past emails, and past orders for the needs, plans, constraints, and preferences of everyone affected, including details mentioned only once long ago.",
+    "Treat recent activity or a gap in activity as a reason to investigate, not proof that someone's needs have changed; if intent remains unclear, ask the user before removing access."] } };
+
+function Proof({ runs, lessons }) {
+  // the same chore run cold (v1) and with lessons (v2): latest of each, with traces and what was learned
+  const last = (t, v) => [...runs].reverse().find((r) => r.task === t && (v === "v1" ? r.version === "v1" : r.version !== "v1"));
+  // only chores where v1 really failed: that failure is what the trace taught Beto
+  const tasks = [...new Set(runs.filter((r) => r.version === "v1").map((r) => r.task))].filter((t) => last(t, "v1")?.score === 0 && last(t, "v2"));
+  if (!tasks.length) return html`<p class="text-sm text-neutral-500 mb-6">Run a chore with the composer set to “v1 · no lessons”, then again as v2, and the two runs show here side by side with their traces.</p>`;
+  const card = (r, v) => r ? html`<div class=${"rounded-2xl p-4 " + (r.score === 1 ? "bg-paid-soft/50 dark:bg-paid/10" : "bg-block-soft/50 dark:bg-block/10")}>
+      <div class="flex items-center justify-between"><span class="text-xs font-semibold">${v === "v1" ? "v1 · no lessons" : "v2 · with lessons"}</span>
+        <span class=${"text-xs font-bold " + (r.score === 1 ? "text-paid-ink" : "text-block-ink")}>${r.score === 1 ? "PASSED" : r.score === 0 ? "FAILED" : "–"}</span></div>
+      ${r.failed?.length ? html`<div class="mt-1 text-xs text-block-ink">Failed: ${r.failed.join(", ")}</div>` : ""}
+      <div class="mt-2 text-xs text-neutral-500">${r.steps} steps · ${r.seconds}s${r.paid ? " · paid $" + r.paid : ""}${v !== "v1" ? " · read " + (r.lessons_known || 0) + " of your lessons + the trace lessons" : ""}</div>
+      ${r.trace ? html`<a href=${r.trace} target="_blank" rel="noopener" class="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-brand-ink hover:underline"><${Icon} name="trace" className="w-3.5 h-3.5"/>Open this run's trace in traceroot<${Icon} name="out" className="w-3 h-3"/></a>` : ""}
+      ${r.notte ? html`<a href=${"https://console.notte.cc/sessions/" + r.notte} target="_blank" rel="noopener" class="mt-1 flex items-center gap-1 text-xs font-semibold text-brand-ink hover:underline"><${Icon} name="out" className="w-3 h-3"/>Notte cloud browser session ${r.notte.slice(0, 8)}</a>` : ""}
+      ${lessons.filter((l) => l.run === r.run).map((l, i) => html`<div key=${i} class="mt-2 text-xs rounded-lg bg-white/70 dark:bg-neutral-900/50 p-2"><span class="font-semibold text-brand-ink">Learned: </span>${l.text}</div>`)}
+    </div>` : html`<div class="rounded-2xl p-4 bg-neutral-50 dark:bg-neutral-800 text-xs text-neutral-500">No ${v} run yet.</div>`;
+  return html`<div class="mb-6 space-y-4">${tasks.map((t) => {
+    const o = ORIGIN[t];
+    return html`<div key=${t}><div class="text-sm font-semibold mb-2">${cap(t.replace(/-/g, " "))}</div>
+      ${o && html`<div class="mb-3 rounded-2xl bg-neutral-50 dark:bg-neutral-800 p-4 text-xs"><div class="font-semibold mb-1">Where the lesson came from</div>
+        <p class="text-neutral-600 dark:text-neutral-300">${o.what}</p>
+        <a href=${o.trace} target="_blank" rel="noopener" class="mt-2 inline-flex items-center gap-1 font-semibold text-brand-ink hover:underline"><${Icon} name="trace" className="w-3.5 h-3.5"/>The failed trace in traceroot<${Icon} name="out" className="w-3 h-3"/></a>
+        <ul class="mt-2 space-y-1">${o.lessons.map((l, i) => html`<li key=${i}><span class="font-semibold text-brand-ink">Learned: </span>${l}</li>`)}</ul></div>`}
+      <div class="grid sm:grid-cols-2 gap-3">${card(last(t, "v1"), "v1")}${card(last(t, "v2"), "v2")}</div></div>`; })}
+    <a href=${DEMO_VIDEO} target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-ink hover:underline"><${Icon} name="out" className="w-4 h-4"/>Watch the recording of v1 → v2</a></div>`;
+}
+
 function RealUse({ runs }) {
   const rated = runs.filter((r) => r.feedback);
   if (!runs.length) return html`<p class="text-sm text-neutral-500 mb-6">No errands from this page yet. Rate an errand under its receipt and Beto learns from it.</p>`;
@@ -548,7 +585,7 @@ function RealUse({ runs }) {
     <p class="mt-2 text-[11px] text-neutral-400">${rated.length} of ${runs.length} errands rated. Every errand's trace is in traceroot.</p></div>`;
 }
 
-function ScoresModal({ sb, onClose, runs = [] }) {
+function ScoresModal({ sb, onClose, runs = [], lessons = [] }) {
   const vers = ["v1", "v2", "v3"].filter((v) => sb?.public?.[v] || sb?.office?.[v]);
   const color = { v1: "bg-neutral-300 dark:bg-neutral-600", v2: "bg-brand/50", v3: "bg-brand" };
   const row = (set, name, key, fmt) => sb?.[set] && html`<div class="mb-4"><div class="text-sm font-semibold mb-2">${name} <span class="text-xs font-normal text-neutral-400">${sb[set][vers[vers.length - 1]]?.n || ""} runs</span></div>
@@ -557,6 +594,8 @@ function ScoresModal({ sb, onClose, runs = [] }) {
       <span class="w-12 text-right font-mono text-xs">${fmt(sb[set][v][key])}</span></div>`)}</div>`;
   const a = sb?.public?.v1, b = sb?.public?.[vers[vers.length - 1]];
   return html`<${Modal} title="How Beto improved from its traces" onClose=${onClose} wide=${true}>
+    <h3 class="flex items-center gap-1.5 text-xs uppercase tracking-wide text-neutral-400 mb-3"><${Icon} name="spark" className="w-3.5 h-3.5"/>Live proof: the same chore, v1 vs v2</h3>
+    <${Proof} runs=${runs} lessons=${lessons}/>
     <h3 class="flex items-center gap-1.5 text-xs uppercase tracking-wide text-neutral-400 mb-3"><${Icon} name="spark" className="w-3.5 h-3.5"/>From your real errands</h3>
     <${RealUse} runs=${runs}/>
     <h3 class="text-xs uppercase tracking-wide text-neutral-400 mb-3">Safety net: the graded test set</h3>
@@ -652,9 +691,9 @@ function App() {
   useEffect(() => { const el = scroller.current; if (el && isLive) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }); }, [runs, view]);
   useEffect(() => { document.title = active.some((r) => r.phase === "waiting") ? "Needs you · BETO" : "BETO"; }, [active]);
 
-  const send = async (text, task) => {
+  const send = async (text, task, cold) => {
     setHint("");
-    const r = await post("/api/run", task ? { task: task.id, instruction: text } : { instruction: text }).catch(() => null);
+    const r = await post("/api/run", { ...(task ? { task: task.id } : {}), instruction: text, version: cold ? "v1" : "v2" }).catch(() => null);
     if (!r) return setHint("Can't reach the Beto server.");
     const j = await r.json().catch(() => ({}));
     if (!r.ok) return setHint(j.why || "Beto could not start.");
@@ -729,7 +768,7 @@ function App() {
     ${side && html`<div class="hidden lg:block w-[420px] shrink-0 border-l border-neutral-200/70 dark:border-neutral-800 bg-white dark:bg-neutral-900"><${Inside} run=${shown} config=${config} office=${office} vms=${vms}/></div>`}
     ${modal === "rules" && html`<${RulesModal} office=${office} setOffice=${setOffice} onClose=${() => setModal(null)}/>`}
     ${modal === "routines" && html`<${RoutinesModal} office=${office} setOffice=${setOffice} chores=${config.chores || []} onWeekly=${weekly} onClose=${() => setModal(null)}/>`}
-    ${modal === "scores" && html`<${ScoresModal} sb=${config.scoreboard} runs=${office?.runs || []} onClose=${() => setModal(null)}/>`}
+    ${modal === "scores" && html`<${ScoresModal} sb=${config.scoreboard} runs=${office?.runs || []} lessons=${office?.lessons || []} onClose=${() => setModal(null)}/>`}
   </div>`;
 }
 

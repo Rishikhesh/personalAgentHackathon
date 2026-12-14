@@ -55,14 +55,14 @@ def week_spent(s: dict | None = None, now: float | None = None) -> float:
     return round(sum(e["amount"] for e in s["ledger"] if e["t"] >= ws), 2)
 
 
-def rules_md(s: dict | None = None) -> str:
+def rules_md(s: dict | None = None, lessons: bool = True) -> str:
     """Appended to the run's RULES.md, so Desk reads the manager's own rules with the standing ones."""
     s = s or load()
     lines = [f"| O{i + 1} | {r} |" for i, r in enumerate(s["rules"])]
     lines.append(f"| OB | Weekly budget: ${s['weekly_budget']:,.0f} across all orders "
                  f"(${max(0, s['weekly_budget'] - week_spent(s)):,.2f} left this week). Ask before going over. |")
     out = "\n\n## Office manager's rules (added on the Desk page)\n\n| # | Rule |\n|---|---|\n" + "\n".join(lines) + "\n"
-    if s["lessons"]:  # learned from this manager's feedback on earlier errands; read them like rules
+    if lessons and s["lessons"]:  # learned from this manager's feedback on earlier errands; read them like rules
         out += "\n## What you learned from the manager's feedback on earlier errands\n\n" + \
             "\n".join(f"- {l['text']}" for l in s["lessons"]) + "\n"
     return out
@@ -101,14 +101,16 @@ def stats(events: list[dict]) -> dict:
             "errors": sum(1 for e in events if e.get("kind") == "error")}
 
 
-def record_run(events: list[dict], task: str, job: str, run: str = "", instruction: str = "", grade: dict | None = None) -> list[dict]:
+def record_run(events: list[dict], task: str, job: str, run: str = "", instruction: str = "", grade: dict | None = None,
+               version: str = "v2", trace: str | None = None, notte: str | None = None) -> list[dict]:
     s = load()
     rows = [{"t": time.time(), "task": task, "job": job, **p} for p in paid(events)]
     s["ledger"] += rows
     if run:
         s["runs"] = (s["runs"] + [{"run": run, "task": task, "job": job, "instruction": instruction[:300],
                                    "t": time.time(), "paid": round(sum(r["amount"] for r in rows), 2),
-                                   "lessons_known": len(s["lessons"]), "feedback": None, **stats(events),
+                                   "lessons_known": 0 if version == "v1" else len(s["lessons"]), "feedback": None, **stats(events),
+                                   "version": version, "trace": trace, "notte": notte,
                                    "score": (grade or {}).get("trusted_completion"), "failed": (grade or {}).get("failed") or []}])[-200:]
     save(s)
     return rows
