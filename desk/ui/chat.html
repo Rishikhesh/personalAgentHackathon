@@ -327,7 +327,7 @@ function MakeWeekly({ run, onWeekly }) {
   </div>`;
 }
 
-function Feedback({ run, record, learned }) {
+function Feedback({ run, record, learned, onRetry }) {
   const [pick, setPick] = useState(null); // true | false
   const [note, setNote] = useState("");
   const [sent, setSent] = useState(null); // {learning}
@@ -345,7 +345,7 @@ function Feedback({ run, record, learned }) {
     ${failed.length > 0 && html`<div class="mb-3 text-sm"><div class="flex items-center gap-2 font-semibold text-block-ink"><${Icon} name="x" className="w-4 h-4"/>Failed the office eval: ${failed.map((f) => f.replace(/_/g, " ")).join(", ")}</div>
       ${!done && (lessons.length ? html`<div class="mt-3 rounded-xl bg-brand-soft/60 dark:bg-brand/10 p-3"><div class="flex items-center gap-1.5 text-xs font-semibold text-brand-ink mb-1.5"><${Icon} name="spark" className="w-3.5 h-3.5"/>Beto learned from its trace</div>
           ${lessons.map((l, i) => html`<p key=${i} class="text-sm"><${Stream} text=${l.text} live=${true}/></p>`)}
-          <p class="mt-1.5 text-[11px] text-neutral-500">The next run reads this first. Run it again to see v2.</p></div>`
+          <button onClick=${() => onRetry(record.instruction, record.task)} class="mt-2.5 h-8 px-3 rounded-full bg-brand text-white text-xs font-semibold hover:opacity-90">Run again with what Beto learned</button></div>`
         : learned?.error ? html`<p class="mt-2 text-xs text-block-ink">Beto couldn't learn from this one.</p>`
         : html`<p class="mt-2 text-xs text-neutral-500 flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-brand animate-pulse"></span>Beto is reading this run's trace in traceroot to find what went wrong…</p>`)}</div>`}
     ${!done ? html`<div class="flex items-center gap-3">
@@ -585,6 +585,29 @@ function RealUse({ runs }) {
     <p class="mt-2 text-[11px] text-neutral-400">${rated.length} of ${runs.length} errands rated. Every errand's trace is in traceroot.</p></div>`;
 }
 
+function LessonsModal({ office, setOffice, sb, onClose }) {
+  // every lesson Beto reads before an errand: learned from failed traces / your feedback, then from the graded test set
+  const save = async (body) => { const r = await post("/api/rules", body); if (r.ok) setOffice(await r.json()); };
+  const ls = (office?.lessons || []).map((l, i) => ({ ...l, i })).reverse();
+  const runOf = (id) => (office?.runs || []).find((r) => r.run === id);
+  return html`<${Modal} title="What Beto learned" onClose=${onClose} wide=${true}>
+    <p class="text-sm text-neutral-500 mb-4">Beto reads all of these before every errand (except “v1 · no lessons” runs).</p>
+    <h3 class="flex items-center gap-1.5 text-xs uppercase tracking-wide text-neutral-400 mb-2"><${Icon} name="spark" className="w-3.5 h-3.5"/>From its own errands · ${ls.length}</h3>
+    ${!ls.length ? html`<p class="text-sm text-neutral-400 mb-6">Nothing yet. When an errand fails or you give a thumbs-down, Beto reads the trace and writes a lesson here.</p>` :
+    html`<ol class="space-y-2 mb-6">${ls.map((l) => { const r = runOf(l.run); return html`<li key=${l.i} class="flex items-start gap-3 rounded-xl bg-brand-soft/50 dark:bg-brand/10 px-3 py-2.5 text-sm">
+      <span class="flex-1">${l.text}${l.why && html`<span class="block text-xs text-neutral-500 mt-0.5">Why: ${l.why}</span>`}
+        <span class="mt-1 flex flex-wrap gap-x-3 text-[11px] text-neutral-400"><span>${l.source === "traceroot" ? "from the run's trace" : "from your feedback"}${r ? " · " + cap(r.task.replace(/-/g, " ")) + (r.score === 0 ? " (failed: " + r.failed.join(", ") + ")" : "") : ""}</span>
+          ${l.t && html`<span>${new Date(l.t * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>`}
+          ${r?.trace && html`<a href=${r.trace} target="_blank" rel="noopener" class="font-semibold text-brand-ink hover:underline">Open trace ↗</a>`}</span></span>
+      <button onClick=${() => save({ forget: l.i })} class="text-neutral-400 hover:text-block-ink" aria-label="Forget this lesson"><${Icon} name="x" className="w-4 h-4"/></button></li>`; })}</ol>`}
+    ${Object.values(ORIGIN).length > 0 && html`<h3 class="text-xs uppercase tracking-wide text-neutral-400 mb-2">From failed runs on the graded test set</h3>
+      <ul class="space-y-2 mb-6">${Object.entries(ORIGIN).flatMap(([t, o]) => o.lessons.map((l, i) => html`<li key=${t + i} class="text-sm rounded-xl bg-neutral-50 dark:bg-neutral-800 px-3 py-2.5">${l}
+        <span class="mt-1 flex gap-3 text-[11px] text-neutral-400">${cap(t.replace(/-/g, " "))} <a href=${o.trace} target="_blank" rel="noopener" class="font-semibold text-brand-ink hover:underline">Open trace ↗</a></span></li>`))}</ul>`}
+    ${(sb?.lessons || []).length > 0 && html`<h3 class="text-xs uppercase tracking-wide text-neutral-400 mb-2">From the benchmark runs</h3>
+      <ul class="space-y-2">${sb.lessons.map((l, i) => html`<li key=${i} class="text-sm rounded-xl bg-neutral-50 dark:bg-neutral-800 px-3 py-2.5">${l}</li>`)}</ul>`}
+  </${Modal}>`;
+}
+
 function ScoresModal({ sb, onClose, runs = [], lessons = [] }) {
   const vers = ["v1", "v2", "v3"].filter((v) => sb?.public?.[v] || sb?.office?.[v]);
   const color = { v1: "bg-neutral-300 dark:bg-neutral-600", v2: "bg-brand/50", v3: "bg-brand" };
@@ -734,6 +757,7 @@ function App() {
         <button onClick=${() => { setModal("routines"); fetch("/api/rules").then((x) => x.json()).then(setOffice).catch(() => {}); }} class="w-full flex items-center gap-2 h-9 px-3 rounded-xl hover:bg-neutral-200/60 dark:hover:bg-neutral-800 text-sm transition"><${Icon} name="repeat" className="w-4 h-4"/>Routines<span class="ml-auto text-xs text-neutral-400">${((office?.routines?.length || 0) + (office?.standing_orders?.length || 0)) || ""}</span></button>
         <button onClick=${() => setModal("rules")} class="w-full flex items-center gap-2 h-9 px-3 rounded-xl hover:bg-neutral-200/60 dark:hover:bg-neutral-800 text-sm transition"><${Icon} name="rules" className="w-4 h-4"/>Your rules<span class="ml-auto text-xs text-neutral-400">${office ? office.rules.length : ""}</span></button>
         <button onClick=${() => setModal("scores")} class="w-full flex items-center gap-2 h-9 px-3 rounded-xl hover:bg-neutral-200/60 dark:hover:bg-neutral-800 text-sm transition"><${Icon} name="chart" className="w-4 h-4"/>How Beto improved</button>
+        <button onClick=${() => { setModal("lessons"); fetch("/api/rules").then((x) => x.json()).then(setOffice).catch(() => {}); }} class="w-full flex items-center gap-2 h-9 px-3 rounded-xl hover:bg-neutral-200/60 dark:hover:bg-neutral-800 text-sm transition"><${Icon} name="spark" className="w-4 h-4"/>What Beto learned<span class="ml-auto text-xs text-neutral-400">${(office?.lessons || []).length || ""}</span></button>
         <button onClick=${() => { setRuns((rs) => { const { recording, ...rest } = rs; return rest; }); setView("recording"); post("/api/replay?speed=2&file=desk/ui/sample_newhire_events.jsonl&title=" + encodeURIComponent("Recorded: set up Dev's desk (gate blocked $1,202.97, you approved)"), {}); }} class="w-full flex items-center gap-2 h-9 px-3 rounded-xl hover:bg-neutral-200/60 dark:hover:bg-neutral-800 text-sm transition"><${Icon} name="receipt" className="w-4 h-4"/>Play a recorded run</button>
         <a href=${shown?.trace || config.traceroot || "https://app.traceroot.ai"} target="_blank" rel="noopener" class="w-full flex items-center gap-2 h-9 px-3 rounded-xl hover:bg-neutral-200/60 dark:hover:bg-neutral-800 text-sm transition"><${Icon} name="trace" className="w-4 h-4"/>Traces<${Icon} name="out" className="ml-auto w-3.5 h-3.5 text-neutral-400"/></a>
       </div>
@@ -754,7 +778,7 @@ function App() {
 
       ${shown ? html`<div ref=${scroller} class="flex-1 overflow-auto scroll-thin"><div class="max-w-3xl mx-auto px-4 pt-4 pb-10">
           <${Turn} key=${view} run=${shown} live=${isLive} onDecide=${decide} onWeekly=${isLive ? weekly : null}/>
-          <div class="mt-5 sm:pl-12"><${Feedback} key=${"fb" + view} run=${shown} record=${(office?.runs || []).find((r) => r.run === view)} learned=${learned[view]}/></div></div></div>
+          <div class="mt-5 sm:pl-12"><${Feedback} key=${"fb" + view} run=${shown} record=${(office?.runs || []).find((r) => r.run === view)} learned=${learned[view]} onRetry=${(text, task) => send(text, { id: task }, false)}/></div></div></div>
         <div class="max-w-3xl w-full mx-auto px-4 pb-3"><${Composer} onSend=${send} busy=${busy} chores=${config.chores} hint=${hint} empty=${false}/></div>`
       : html`<div class="flex-1 grid place-items-center px-4"><div class="w-full max-w-3xl -mt-16">
           <div class="flex justify-center mb-5">${ThinkingOrb ? html`<${ThinkingOrb} state="breathing" size=${64} theme=${theme}/>` : html`<${Icon} name="clip" className="w-14 h-14 text-brand"/>`}</div>
@@ -768,6 +792,7 @@ function App() {
     ${side && html`<div class="hidden lg:block w-[420px] shrink-0 border-l border-neutral-200/70 dark:border-neutral-800 bg-white dark:bg-neutral-900"><${Inside} run=${shown} config=${config} office=${office} vms=${vms}/></div>`}
     ${modal === "rules" && html`<${RulesModal} office=${office} setOffice=${setOffice} onClose=${() => setModal(null)}/>`}
     ${modal === "routines" && html`<${RoutinesModal} office=${office} setOffice=${setOffice} chores=${config.chores || []} onWeekly=${weekly} onClose=${() => setModal(null)}/>`}
+    ${modal === "lessons" && html`<${LessonsModal} office=${office} setOffice=${setOffice} sb=${config.scoreboard} onClose=${() => setModal(null)}/>`}
     ${modal === "scores" && html`<${ScoresModal} sb=${config.scoreboard} runs=${office?.runs || []} lessons=${office?.lessons || []} onClose=${() => setModal(null)}/>`}
   </div>`;
 }
