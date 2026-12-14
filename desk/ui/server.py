@@ -22,7 +22,7 @@ import uvicorn
 from sse_starlette.sse import EventSourceResponse
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import FileResponse, JSONResponse
+from starlette.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
@@ -126,10 +126,15 @@ async def run_chore(task: str, instruction: str, lane: dict, run_id: str, reset:
     job = f"live-{run_id}"
     run_state.update(task=task)
     pub = lambda e: publish({**e, "run": run_id, "lane": lane["lane"]})  # noqa: E731
-    pub({"kind": "run_start", "task": task, "instruction": instruction, "viewer": lv.get("viewer"), "version": version})
+    pub({"kind": "run_start", "task": task, "instruction": instruction, "viewer": None, "version": version})
     try:
         if reset:
             await asyncio.to_thread(start_world, task, lane)
+        try:  # a fresh Notte browser per errand: its own live view and its own recording
+            lv = await asyncio.to_thread(fresh_browser, lane)
+        except Exception as e:  # keep the lane's current browser rather than fail the errand
+            print("fresh_browser failed, reusing the lane's session:", repr(e), flush=True)
+        pub({"kind": "viewer", "viewer": lv.get("viewer")})
         out = ST / f"task-{run_id}"
         render = ["python3", str(ROOT / "desk/live/render_task.py"), task, "--world", lv["world"],
                   "--browser-mcp", lv["browser_mcp"], "--notte-session", lv.get("notte_session", ""),
@@ -166,6 +171,8 @@ async def run_chore(task: str, instruction: str, lane: dict, run_id: str, reset:
     except Exception as e:  # show it on the page instead of hanging
         pub({"kind": "run_done", "task": task, "error": repr(e)})
     finally:
+        if lv.get("notte_session"):  # closing it is what makes Notte build this errand's recording
+            await asyncio.to_thread(stop_notte, lv["notte_session"])
         busy.pop(lane["lane"], None)
         save_run(run_id, task, instruction)
 
@@ -179,6 +186,73 @@ def match_chore(text: str) -> str:
         c = chore_info(t)
         return len(want & words(c["title"] + " " + c["instruction"] + " " + t.replace("-", " ")))
     return max(CHORES, key=overlap)  # ties keep CHORES order, so the kitchen restock stays the default
+
+
+def notte_key() -> str:
+    f = ROOT / ".env.local"
+    return next((l.partition("=")[2].strip().strip('"') for l in f.read_text().splitlines() if l.startswith("NOTTE_API_KEY=")), "") \
+        if f.exists() else ""
+
+
+def stop_notte(session_id: str):
+    from notte_sdk import NotteClient
+    try:
+        NotteClient(api_key=notte_key()).sessions.stop(session_id=session_id)
+    except Exception as e:  # already closed (idle timeout or 60-min cap) is fine
+        print("notte stop:", repr(e)[:200], flush=True)
+
+
+def fresh_browser(lane: dict) -> dict:
+    """Open a new Notte session for this errand and move the lane's Playwright MCP bridge onto it. The bridge keeps
+    its port, so its public tunnel URL (browser_mcp) doesn't change. Returns the lane with the new session + viewer."""
+    from notte_sdk import NotteClient
+    n = lane["lane"]
+    port = 8939 if n == 0 else 8940 + n
+    c = NotteClient(api_key=notte_key())
+    s = c.sessions.start(headless=True, max_duration_minutes=60, idle_timeout_minutes=30)
+    d = c.sessions.debug_info(session_id=s.session_id)
+    for pid in subprocess.run(["lsof", "-ti", f"tcp:{port}", "-sTCP:LISTEN"], capture_output=True, text=True).stdout.split():
+        os.kill(int(pid), signal.SIGTERM)  # the old bridge (node), still holding the port
+    time.sleep(1)
+    log = ST / ("pwmcp.log" if n == 0 else f"lane-{n}-pwmcp.log")
+    p = subprocess.Popen(["npx", "-y", "@playwright/mcp@0.0.68", "--cdp-endpoint", d.ws.cdp, "--host", "127.0.0.1", "--port", str(port),
+                          "--allowed-hosts", "*", "--output-mode", "stdout"], stdout=open(log, "w"), stderr=subprocess.STDOUT,
+                         start_new_session=True, cwd=str(ROOT))
+    (ST / ("pwmcp.pid" if n == 0 else f"lane-{n}-pwmcp.pid")).write_text(str(p.pid))
+    for _ in range(60):  # until the bridge listens
+        if subprocess.run(["lsof", "-ti", f"tcp:{port}", "-sTCP:LISTEN"], capture_output=True, text=True).stdout.strip():
+            break
+        time.sleep(0.5)
+    else:
+        raise RuntimeError(f"browser bridge did not start on {port}")
+    f = ST / ("live.json" if n == 0 else f"lane-{n}.json")
+    cfg = json.loads(f.read_text())
+    cfg.update(notte_session=s.session_id, viewer=d.debug_url)
+    f.write_text(json.dumps(cfg, indent=1))
+    if n == 0:  # down.sh stops the session named here
+        (ST / "notte.json").write_text(json.dumps({"session_id": s.session_id, "cdp_url": d.ws.cdp, "viewer_url": d.debug_url}))
+    return {**lane, **cfg, "lane": n}
+
+
+async def notte_recording(req: Request):
+    """Notte's recording of the browser session this errand used, opened at the moment the errand started.
+    Notte's signed video links expire after an hour, so ask for a fresh one on every click."""
+    rid = req.query_params.get("run", "")
+    rec = next((r for r in office.load()["runs"] if r["run"] == rid), None)
+    key = notte_key()
+    if not rec or not rec.get("notte") or not key:
+        return JSONResponse({"ok": False, "why": "no Notte recording for this errand"}, status_code=404)
+    async with httpx.AsyncClient(timeout=30) as c:
+        r = await c.get(f"https://api.notte.cc/sessions/{rec['notte']}/replay", headers={"Authorization": f"Bearer {key}"})
+    if r.status_code != 200 or not r.json().get("mp4_url"):
+        return HTMLResponse("<body style='font:16px system-ui;padding:40px;max-width:560px'><h3>The recording isn't ready yet</h3>"
+                            "<p>Notte builds a browser session's recording when the session closes. This lane's session is "
+                            "still open for the next errands; it closes after 30 idle minutes (60 at most), and this link then plays it.</p></body>",
+                            status_code=202)
+    d = r.json()
+    start = rec["t"] - (rec.get("seconds") or 0) - 15  # the record is written when the errand ends
+    at = max(0, int(start - d.get("video_start_ms", 0) / 1000))
+    return RedirectResponse(f"{d['mp4_url']}#t={at}")
 
 
 async def run(req: Request):
@@ -426,7 +500,7 @@ async def history_run(req: Request):
 
 app = Starlette(routes=[
     Route("/", index), Route("/classic", classic), Route("/api/history", history),
-    Route("/api/history/{rid:path}", history_run), Route("/api/config", config), Route("/api/run", run, methods=["POST"]), Route("/api/feedback", feedback, methods=["POST"]),
+    Route("/api/history/{rid:path}", history_run), Route("/api/config", config), Route("/api/run", run, methods=["POST"]), Route("/api/feedback", feedback, methods=["POST"]), Route("/api/recording", notte_recording),
     Route("/api/events", ingest, methods=["POST"]), Route("/api/stream", stream),
     Route("/api/kai", kai, methods=["POST"]), Route("/api/weekly", weekly, methods=["POST"]), Route("/api/replay", replay, methods=["POST"]),
     *office.routes,
